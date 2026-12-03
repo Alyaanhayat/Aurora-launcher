@@ -13,6 +13,8 @@ import com.example.model.AppCustomization
 import com.example.model.AppDrawerSide
 import com.example.model.AppFolder
 import com.example.model.AppItem
+import com.example.model.AuroraConfigsState
+import com.example.model.ConfigAvatarPreset
 import com.example.model.DrawerLayoutMode
 import com.example.model.HabitItem
 import com.example.model.HomeGridAppPlacement
@@ -39,6 +41,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class LauncherUiState(
+    val isSetupOpen: Boolean = false,
     val isDrawerOpen: Boolean = false,
     val drawerSide: AppDrawerSide = AppDrawerSide.FULL,
     val isSearchOpen: Boolean = false,
@@ -58,6 +61,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val _uiState = MutableStateFlow(
         LauncherUiState(
+            isSetupOpen = !repository.hasCompletedSetup(),
             isDefaultLauncher = com.example.util.LauncherManager.isDefaultLauncher(application)
         )
     )
@@ -75,6 +79,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = LauncherPreferences()
     )
+
+    val auroraConfigs: StateFlow<AuroraConfigsState> = repository.configsState
 
     val folders: StateFlow<List<AppFolder>> = repository.allFolders.stateIn(
         scope = viewModelScope,
@@ -230,6 +236,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun closeSettings() {
         _uiState.value = _uiState.value.copy(isSettingsOpen = false)
+    }
+
+    fun openSetup() {
+        _uiState.value = _uiState.value.copy(
+            isSetupOpen = true,
+            isSettingsOpen = false,
+            isDrawerOpen = false,
+            isSearchOpen = false
+        )
+    }
+
+    fun completeSetup() {
+        repository.setSetupCompleted(true)
+        _uiState.value = _uiState.value.copy(isSetupOpen = false)
     }
 
     fun openCrashAssistant() {
@@ -707,5 +727,175 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun removeFolderFromHome(folderId: String) {
         repository.removeFolderFromHome(folderId)
+    }
+
+    // Aurora ConFigs Profile Management
+    fun switchAuroraConfig(profileId: String) {
+        repository.switchConfigProfile(profileId)
+    }
+
+    fun createAuroraConfig(
+        name: String,
+        subtitle: String,
+        avatarPreset: ConfigAvatarPreset,
+        copyFromCurrent: Boolean,
+        pickedPhotoUri: Uri?
+    ) {
+        val created = repository.createConfigProfile(
+            name = name,
+            subtitle = subtitle,
+            avatarPreset = avatarPreset,
+            copyFromCurrent = copyFromCurrent,
+            activateImmediately = true
+        )
+        if (pickedPhotoUri != null) {
+            viewModelScope.launch {
+                repository.saveConfigAvatarFromUri(created.id, pickedPhotoUri)
+            }
+        }
+    }
+
+    fun updateAuroraConfigMeta(
+        profileId: String,
+        name: String,
+        subtitle: String,
+        avatarPreset: ConfigAvatarPreset,
+        clearCustomPhoto: Boolean = false
+    ) {
+        repository.updateConfigProfileMeta(
+            profileId = profileId,
+            name = name,
+            subtitle = subtitle,
+            avatarPreset = avatarPreset,
+            clearCustomPhoto = clearCustomPhoto
+        )
+    }
+
+    fun setAuroraConfigAvatarPhoto(profileId: String, uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = repository.saveConfigAvatarFromUri(profileId, uri)
+            if (savedPath == null) {
+                Toast.makeText(
+                    getApplication(),
+                    "Could not load selected profile picture",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
+
+    fun updateAuroraConfigPreferences(
+        profileId: String,
+        update: (LauncherPreferences) -> LauncherPreferences
+    ) {
+        repository.updateConfigProfilePreferences(profileId, update)
+    }
+
+    fun duplicateAuroraConfig(profileId: String) {
+        repository.duplicateConfigProfile(profileId)
+    }
+
+    fun deleteAuroraConfig(profileId: String) {
+        val deleted = repository.deleteConfigProfile(profileId)
+        if (!deleted) {
+            Toast.makeText(
+                getApplication(),
+                "Keep at least one ConFig profile",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    fun getSuggestedConfigFileName(profileId: String): String {
+        return repository.exportConfigProfileJson(profileId)?.first ?: "AuroraProfile.config"
+    }
+
+    fun getSuggestedBundleFileName(): String {
+        return repository.exportAllConfigsBundleJson().first
+    }
+
+    fun shareAuroraConfigFile(profileId: String) {
+        val ctx = getApplication<Application>()
+        val shareIntent = repository.createShareIntentForProfile(profileId)
+        if (shareIntent != null) {
+            runCatching { ctx.startActivity(shareIntent) }.onFailure {
+                Toast.makeText(ctx, "No share target available for .config file", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            Toast.makeText(ctx, "Could not prepare .config file to share", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun shareAllAuroraConfigsBundle() {
+        val ctx = getApplication<Application>()
+        val shareIntent = repository.createShareIntentForBundle()
+        if (shareIntent != null) {
+            runCatching { ctx.startActivity(shareIntent) }.onFailure {
+                Toast.makeText(ctx, "No share target available for .config bundle", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            Toast.makeText(ctx, "Could not prepare .config bundle to share", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun saveAuroraConfigToUri(profileId: String, uri: Uri) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val exported = repository.exportConfigProfileJson(profileId)
+            if (exported == null) {
+                Toast.makeText(ctx, "Profile not found", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val res = repository.writeConfigToUri(uri, exported.second)
+            res.onSuccess {
+                Toast.makeText(ctx, "Saved ${exported.first}", Toast.LENGTH_LONG).show()
+            }.onFailure { err ->
+                Toast.makeText(
+                    ctx,
+                    err.message ?: "Failed to save .config file",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    fun saveAllAuroraConfigsBundleToUri(uri: Uri) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val exported = repository.exportAllConfigsBundleJson()
+            val res = repository.writeConfigToUri(uri, exported.second)
+            res.onSuccess {
+                Toast.makeText(ctx, "Saved ${exported.first}", Toast.LENGTH_LONG).show()
+            }.onFailure { err ->
+                Toast.makeText(
+                    ctx,
+                    err.message ?: "Failed to save .config bundle",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    fun importAuroraConfigFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val res = repository.importConfigsFromUri(uri)
+            res.onSuccess { imported ->
+                val count = imported.importedProfiles.size
+                val firstName = imported.importedProfiles.first().name
+                val msg = if (count == 1) {
+                    "Imported '$firstName' from .config & applied"
+                } else {
+                    "Imported $count ConFigs from .config & applied '$firstName'"
+                }
+                Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+            }.onFailure { err ->
+                Toast.makeText(
+                    ctx,
+                    err.message ?: "Could not import .config file",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     }
 }

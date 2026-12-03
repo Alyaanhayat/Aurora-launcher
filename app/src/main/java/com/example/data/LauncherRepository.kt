@@ -4,16 +4,24 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import com.example.model.AppCategory
 import com.example.model.AppCustomization
+import com.example.model.AppFolder
 import com.example.model.AppIconType
 import com.example.model.AppItem
+import com.example.model.AuroraConfigProfile
+import com.example.model.AuroraConfigsState
 import com.example.model.ColorPaletteSeed
+import com.example.model.ConfigAvatarPreset
 import com.example.model.DeviceMode
 import com.example.model.DrawerLayoutMode
 import com.example.model.HabitItem
 import com.example.model.HomeGridAppPlacement
+import com.example.model.HomeScreenWidget
 import com.example.model.IconPackStyle
 import com.example.model.IconShape
 import com.example.model.IconSize
@@ -24,16 +32,21 @@ import com.example.model.PlacedHomeFolder
 import com.example.model.TabletFolderBackdrop
 import com.example.model.TabletFolderSize
 import com.example.model.TaskItem
-import com.example.model.AppFolder
 import com.example.model.ThemeMode
+import com.example.model.UiAppearance
+import com.example.util.AuroraConfigFileHelper
+import com.example.util.ConfigImportResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 
 class LauncherRepository(
@@ -44,6 +57,9 @@ class LauncherRepository(
 
     private val _preferences = MutableStateFlow(loadPreferences())
     val preferences: Flow<LauncherPreferences> = _preferences.asStateFlow()
+
+    private val _configsState = MutableStateFlow(loadOrSeedConfigsState(_preferences.value))
+    val configsState: StateFlow<AuroraConfigsState> = _configsState.asStateFlow()
 
     private val _folders = MutableStateFlow(loadFolders())
     val allFolders: Flow<List<AppFolder>> = _folders.asStateFlow()
@@ -69,7 +85,19 @@ class LauncherRepository(
     val allCustomizations: Flow<List<AppCustomization>> = dao.getAllCustomizations()
 
     private fun loadPreferences(): LauncherPreferences {
-        val themeStr = prefs.getString("theme_mode", ThemeMode.MINIMAL_DARK.name)
+        val rawThemeStr = prefs.getString("theme_mode", ThemeMode.MINIMAL_DARK.name)
+        val storedAppearanceStr = prefs.getString("ui_appearance", null)
+        val resolvedAppearance = when {
+            storedAppearanceStr != null ->
+                runCatching { UiAppearance.valueOf(storedAppearanceStr) }.getOrDefault(UiAppearance.AURORA_UI)
+            rawThemeStr == "HORIZON_UI" -> UiAppearance.HORIZON_UI
+            else -> UiAppearance.AURORA_UI
+        }
+        val resolvedThemeMode = if (rawThemeStr == "HORIZON_UI") {
+            ThemeMode.MINIMAL_DARK
+        } else {
+            runCatching { ThemeMode.valueOf(rawThemeStr ?: "") }.getOrDefault(ThemeMode.MINIMAL_DARK)
+        }
         val paletteStr = prefs.getString("color_palette", ColorPaletteSeed.LAVENDER.name)
         val deviceModeStr = prefs.getString("device_mode", DeviceMode.AUTO.name)
         val iconShapeStr = prefs.getString("icon_shape", IconShape.SQUIRCLE.name)
@@ -95,7 +123,8 @@ class LauncherRepository(
         )
 
         return LauncherPreferences(
-            themeMode = runCatching { ThemeMode.valueOf(themeStr ?: "") }.getOrDefault(ThemeMode.MINIMAL_DARK),
+            themeMode = resolvedThemeMode,
+            uiAppearance = resolvedAppearance,
             colorPaletteSeed = runCatching { ColorPaletteSeed.valueOf(paletteStr ?: "") }.getOrDefault(ColorPaletteSeed.LAVENDER),
             deviceMode = runCatching { DeviceMode.valueOf(deviceModeStr ?: "") }.getOrDefault(DeviceMode.AUTO),
             iconShape = runCatching { IconShape.valueOf(iconShapeStr ?: "") }.getOrDefault(IconShape.SQUIRCLE),
@@ -125,9 +154,15 @@ class LauncherRepository(
 
     fun updatePreferences(update: (LauncherPreferences) -> LauncherPreferences) {
         val newPrefs = update(_preferences.value)
+        applyPreferences(newPrefs)
+        syncActiveProfilePreferences(newPrefs)
+    }
+
+    private fun applyPreferences(newPrefs: LauncherPreferences) {
         _preferences.value = newPrefs
         prefs.edit().apply {
             putString("theme_mode", newPrefs.themeMode.name)
+            putString("ui_appearance", newPrefs.uiAppearance.name)
             putString("color_palette", newPrefs.colorPaletteSeed.name)
             putString("device_mode", newPrefs.deviceMode.name)
             putString("icon_shape", newPrefs.iconShape.name)
@@ -151,6 +186,12 @@ class LauncherRepository(
             putStringSet("enabled_widgets", newPrefs.enabledWidgets)
             apply()
         }
+    }
+
+    fun hasCompletedSetup(): Boolean = prefs.getBoolean("has_completed_setup", false)
+
+    fun setSetupCompleted(completed: Boolean) {
+        prefs.edit().putBoolean("has_completed_setup", completed).apply()
     }
 
     suspend fun loadInstalledApps(): List<AppItem> = withContext(Dispatchers.IO) {
@@ -187,7 +228,7 @@ class LauncherRepository(
                     category = guessCategory(label, pkg),
                     isSystemApp = false,
                     iconType = AppIconType.SYSTEM_PACKAGE,
-                    iconGlyphName = guessIconGlyph(label)
+                    iconGlyphName = guessIconGlyph(label, pkg)
                 )
             }
 
@@ -244,23 +285,84 @@ class LauncherRepository(
         }
     }
 
-    private fun guessIconGlyph(label: String): String {
-        val lower = label.lowercase()
+    internal fun guessIconGlyph(label: String, packageName: String = ""): String {
+        val labelLower = label.lowercase()
+        val pkgLower = packageName.lowercase()
+        val combined = "$labelLower $pkgLower"
+        val tokens = combined.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }.toSet()
+
         return when {
-            lower.contains("camera") -> "camera"
-            lower.contains("photo") || lower.contains("gallery") -> "photo"
-            lower.contains("chrome") || lower.contains("browser") || lower.contains("web") -> "browser"
-            lower.contains("music") || lower.contains("spotify") -> "music"
-            lower.contains("message") || lower.contains("chat") || lower.contains("sms") -> "message"
-            lower.contains("phone") || lower.contains("dial") -> "phone"
-            lower.contains("mail") || lower.contains("gmail") -> "mail"
-            lower.contains("map") -> "map"
-            lower.contains("setting") -> "settings"
-            lower.contains("clock") || lower.contains("alarm") -> "clock"
-            lower.contains("calc") -> "calculator"
-            lower.contains("calendar") -> "calendar"
-            lower.contains("note") -> "note"
-            lower.contains("file") -> "folder"
+            // SIM toolkit & carrier SIM apps
+            "stk" in tokens ||
+                "stk2" in tokens ||
+                "sim" in tokens ||
+                "esim" in tokens ||
+                "usim" in tokens ||
+                "simcard" in tokens ||
+                "simtoolkit" in tokens ||
+                "simapp" in tokens ||
+                "simmanager" in tokens ||
+                "euicc" in tokens ||
+                combined.contains("sim card") ||
+                combined.contains("sim toolkit") ||
+                combined.contains("sim menu") ||
+                combined.contains("tmoble") ||
+                combined.contains("t-mobile") ||
+                combined.contains("tmobile") -> "sim"
+
+            // Contacts
+            labelLower.contains("contact") || pkgLower.contains("contacts") -> "contacts"
+
+            // Personal Safety & Emergency
+            labelLower.contains("safety") ||
+                pkgLower.contains("safetyhub") ||
+                labelLower.contains("emergency") -> "safety"
+
+            // Google Drive (must precede generic docs)
+            labelLower.contains("drive") || pkgLower == "com.google.android.apps.docs" -> "drive"
+
+            // Music apps (must precede YouTube so YT Music gets music icon)
+            labelLower.contains("music") ||
+                labelLower.contains("spotify") ||
+                pkgLower.contains("youtube.music") -> "music"
+
+            // YouTube
+            labelLower.contains("youtube") || pkgLower.contains("youtube") -> "youtube"
+
+            // Core communications & web
+            labelLower.contains("camera") || pkgLower.contains("camera") -> "camera"
+            labelLower.contains("photo") || labelLower.contains("gallery") || pkgLower.contains("photos") -> "photo"
+            labelLower.contains("chrome") || labelLower.contains("browser") || labelLower.contains("web") -> "browser"
+            labelLower.contains("message") || labelLower.contains("sms") || pkgLower.contains("messaging") -> "message"
+            labelLower.contains("chat") || labelLower.contains("slack") || labelLower.contains("discord") || labelLower.contains("telegram") || labelLower.contains("whatsapp") -> "chat"
+            labelLower.contains("phone") || labelLower.contains("dial") || pkgLower.contains("dialer") -> "phone"
+            labelLower.contains("mail") || labelLower.contains("gmail") || pkgLower == "com.google.android.gm" -> "mail"
+            labelLower.contains("meet") || labelLower.contains("duo") || labelLower.contains("zoom") -> "meet"
+
+            // Navigation, time, productivity & utilities
+            labelLower.contains("map") || pkgLower.contains("maps") -> "map"
+            labelLower.contains("setting") || pkgLower.contains("settings") -> "settings"
+            labelLower.contains("clock") || labelLower.contains("alarm") || pkgLower.contains("deskclock") -> "clock"
+            labelLower.contains("calc") || pkgLower.contains("calculator") -> "calculator"
+            labelLower.contains("calendar") || pkgLower.contains("calendar") -> "calendar"
+            labelLower.contains("note") || labelLower.contains("keep") -> "note"
+            labelLower.contains("download") -> "download"
+            labelLower.contains("file") || pkgLower.contains("documentsui") -> "folder"
+            labelLower.contains("docs") || labelLower.contains("sheet") || labelLower.contains("slide") || labelLower.contains("pdf") -> "docs"
+            labelLower.contains("wallet") || labelLower.contains("pay") -> "wallet"
+            labelLower.contains("play store") || pkgLower.contains("vending") -> "store"
+            labelLower.contains("game") || labelLower.contains("arcade") -> "games"
+            labelLower.contains("weather") -> "weather"
+            labelLower.contains("record") || labelLower.contains("voice") -> "recorder"
+            labelLower.contains("translate") -> "translate"
+            labelLower.contains("news") -> "news"
+            labelLower.contains("terminal") || labelLower.contains("termux") -> "terminal"
+            labelLower.contains("mtaas") || labelLower.contains("toolkit") || labelLower.contains("tool") -> "tools"
+            labelLower.contains("fitness") || labelLower.contains("health") || labelLower.contains("fit") -> "fitness"
+            labelLower.contains("book") || labelLower.contains("read") || labelLower.contains("kindle") -> "book"
+            labelLower.contains("home") -> "home"
+            labelLower == "google" || labelLower.contains("search") -> "search"
+            labelLower.contains("video") -> "video"
             else -> "apps"
         }
     }
@@ -409,7 +511,7 @@ class LauncherRepository(
                 category = AppCategory.MEDIA,
                 iconColor = 0xFFFF0000,
                 iconType = AppIconType.BUILTIN_CODE,
-                iconGlyphName = "video"
+                iconGlyphName = "youtube"
             ),
             AppItem(
                 id = "com.slack",
@@ -427,7 +529,7 @@ class LauncherRepository(
                 category = AppCategory.PRODUCTIVITY,
                 iconColor = 0xFF0F9D58,
                 iconType = AppIconType.BUILTIN_CODE,
-                iconGlyphName = "folder"
+                iconGlyphName = "drive"
             ),
             AppItem(
                 id = "com.google.android.apps.nbu.files",
@@ -1482,6 +1584,513 @@ class LauncherRepository(
         val updated = _placedHomeFolders.value.filterNot { it.folderId == folderId }
         if (updated.size != _placedHomeFolders.value.size) {
             savePlacedHomeFolders(updated)
+        }
+    }
+
+    // ==================== Aurora ConFigs Profiles ====================
+
+    private fun loadOrSeedConfigsState(initialPrefs: LauncherPreferences): AuroraConfigsState {
+        val jsonStr = prefs.getString("aurora_configs_profiles_json", null)
+        val savedActiveId = prefs.getString("aurora_configs_active_id", null)
+        if (!jsonStr.isNullOrBlank()) {
+            val parsed = runCatching {
+                val arr = JSONArray(jsonStr)
+                val list = mutableListOf<AuroraConfigProfile>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val id = obj.optString("id", "").ifBlank { UUID.randomUUID().toString() }
+                    val name = obj.optString("name", "Profile").ifBlank { "Profile" }
+                    val subtitle = obj.optString("subtitle", "")
+                    val presetName = obj.optString("avatarPreset", ConfigAvatarPreset.PERSONAL.name)
+                    val preset = runCatching { ConfigAvatarPreset.valueOf(presetName) }
+                        .getOrDefault(ConfigAvatarPreset.PERSONAL)
+                    val customPath = obj.optString("customAvatarPath", "").takeIf {
+                        it.isNotBlank() && File(it).exists()
+                    }
+                    val prefsObj = obj.optJSONObject("preferences")
+                    val loadedPrefs = if (prefsObj != null) {
+                        preferencesFromJson(prefsObj, initialPrefs)
+                    } else {
+                        initialPrefs
+                    }
+                    list.add(
+                        AuroraConfigProfile(
+                            id = id,
+                            name = name,
+                            subtitle = subtitle,
+                            avatarPreset = preset,
+                            customAvatarPath = customPath,
+                            preferences = loadedPrefs
+                        )
+                    )
+                }
+                list
+            }.getOrDefault(emptyList())
+
+            if (parsed.isNotEmpty()) {
+                val resolvedActiveId = savedActiveId
+                    ?.takeIf { id -> parsed.any { it.id == id } }
+                    ?: parsed.first().id
+                return AuroraConfigsState(profiles = parsed, activeProfileId = resolvedActiveId)
+            }
+        }
+
+        val seeded = defaultStarterProfiles(initialPrefs)
+        val state = AuroraConfigsState(profiles = seeded, activeProfileId = seeded.first().id)
+        persistConfigsState(state)
+        return state
+    }
+
+    private fun defaultStarterProfiles(currentPrefs: LauncherPreferences): List<AuroraConfigProfile> {
+        return listOf(
+            AuroraConfigProfile(
+                id = "config_personal",
+                name = "Personal",
+                subtitle = "Your everyday Aurora setup",
+                avatarPreset = ConfigAvatarPreset.PERSONAL,
+                preferences = currentPrefs
+            ),
+            AuroraConfigProfile(
+                id = "config_work",
+                name = "Work",
+                subtitle = "Clean daylight & productivity shelf",
+                avatarPreset = ConfigAvatarPreset.WORK,
+                preferences = currentPrefs.copy(
+                    themeMode = ThemeMode.CLEAN_LIGHT,
+                    uiAppearance = UiAppearance.AURORA_UI,
+                    colorPaletteSeed = ColorPaletteSeed.OCEAN_BLUE,
+                    wallpaperThemeIndex = 3,
+                    iconShape = IconShape.SQUIRCLE,
+                    iconPackStyle = IconPackStyle.MATERIAL_YOU_THEMED,
+                    iconSize = IconSize.STANDARD,
+                    showAppLabels = true,
+                    drawerLayoutMode = DrawerLayoutMode.CATEGORIZED_TABS,
+                    enableProductivityShelf = true,
+                    enableSmartSearch = true,
+                    enabledWidgets = setOf(
+                        HomeScreenWidget.AT_A_GLANCE.id,
+                        HomeScreenWidget.TASKS.id,
+                        HomeScreenWidget.QUICK_NOTES.id,
+                        HomeScreenWidget.SCREEN_TIME.id
+                    )
+                )
+            ),
+            AuroraConfigProfile(
+                id = "config_gaming",
+                name = "Gaming",
+                subtitle = "AMOLED Horizon glass & live stardust",
+                avatarPreset = ConfigAvatarPreset.GAMING,
+                preferences = currentPrefs.copy(
+                    themeMode = ThemeMode.AMOLED_BLACK,
+                    uiAppearance = UiAppearance.HORIZON_UI,
+                    colorPaletteSeed = ColorPaletteSeed.ROSE_BERRY,
+                    wallpaperThemeIndex = 7,
+                    iconShape = IconShape.CIRCLE,
+                    iconPackStyle = IconPackStyle.VIBRANT_MATERIAL,
+                    iconSize = IconSize.LARGE,
+                    showAppLabels = true,
+                    drawerLayoutMode = DrawerLayoutMode.GRID_5,
+                    enableProductivityShelf = true,
+                    enableSmartSearch = true,
+                    enabledWidgets = setOf(
+                        HomeScreenWidget.AT_A_GLANCE.id,
+                        HomeScreenWidget.QUICK_TOGGLES.id,
+                        HomeScreenWidget.MEDIA_PLAYER.id
+                    )
+                )
+            ),
+            AuroraConfigProfile(
+                id = "config_minimal",
+                name = "Minimal Focus",
+                subtitle = "Distraction-free monochrome clarity",
+                avatarPreset = ConfigAvatarPreset.MINIMAL,
+                preferences = currentPrefs.copy(
+                    themeMode = ThemeMode.MINIMAL_DARK,
+                    uiAppearance = UiAppearance.AURORA_UI,
+                    colorPaletteSeed = ColorPaletteSeed.MINIMAL_MONO,
+                    wallpaperThemeIndex = 4,
+                    iconShape = IconShape.SQUIRCLE,
+                    iconPackStyle = IconPackStyle.MINIMAL_OUTLINE,
+                    iconSize = IconSize.COMPACT,
+                    showAppLabels = false,
+                    drawerLayoutMode = DrawerLayoutMode.MINIMALIST_TEXT,
+                    enableProductivityShelf = false,
+                    enableSmartSearch = true,
+                    enabledWidgets = setOf(HomeScreenWidget.AT_A_GLANCE.id)
+                )
+            )
+        )
+    }
+
+    private fun saveConfigsState(state: AuroraConfigsState) {
+        _configsState.value = state
+        persistConfigsState(state)
+    }
+
+    private fun persistConfigsState(state: AuroraConfigsState) {
+        val arr = JSONArray()
+        state.profiles.forEach { profile ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", profile.id)
+                    put("name", profile.name)
+                    put("subtitle", profile.subtitle)
+                    put("avatarPreset", profile.avatarPreset.name)
+                    put("customAvatarPath", profile.customAvatarPath ?: "")
+                    put("preferences", preferencesToJson(profile.preferences))
+                }
+            )
+        }
+        prefs.edit()
+            .putString("aurora_configs_profiles_json", arr.toString())
+            .putString("aurora_configs_active_id", state.activeProfileId)
+            .apply()
+    }
+
+    private fun syncActiveProfilePreferences(newPrefs: LauncherPreferences) {
+        val current = _configsState.value
+        val activeId = current.activeProfileId
+        if (current.profiles.none { it.id == activeId }) return
+        val updatedProfiles = current.profiles.map { profile ->
+            if (profile.id == activeId) profile.copy(preferences = newPrefs) else profile
+        }
+        saveConfigsState(current.copy(profiles = updatedProfiles))
+    }
+
+    private fun preferencesToJson(p: LauncherPreferences): JSONObject {
+        return JSONObject().apply {
+            put("themeMode", p.themeMode.name)
+            put("uiAppearance", p.uiAppearance.name)
+            put("colorPaletteSeed", p.colorPaletteSeed.name)
+            put("deviceMode", p.deviceMode.name)
+            put("iconShape", p.iconShape.name)
+            put("iconPackStyle", p.iconPackStyle.name)
+            put("iconSize", p.iconSize.name)
+            put("tabletFolderSize", p.tabletFolderSize.name)
+            put("tabletExpandedFolderIconShape", p.tabletExpandedFolderIconShape?.name ?: "")
+            put("tabletFolderBackdrop", p.tabletFolderBackdrop.name)
+            put("showAppLabels", p.showAppLabels)
+            put("drawerLayoutMode", p.drawerLayoutMode.name)
+            put("dockAppCount", p.dockAppCount)
+            put("autoLaunchSingleMatch", p.autoLaunchSingleMatch)
+            put("enableSmartSearch", p.enableSmartSearch)
+            put("enableProductivityShelf", p.enableProductivityShelf)
+            put("allowThirdPartyWidgets", p.allowThirdPartyWidgets)
+            put("dynamicWallpaperColors", p.dynamicWallpaperColors)
+            put("hapticFeedbackEnabled", p.hapticFeedbackEnabled)
+            put("showHomeGridGuides", p.showHomeGridGuides)
+            put("wallpaperThemeIndex", p.wallpaperThemeIndex)
+            put("homePageCount", p.homePageCount)
+            val widgetsArr = JSONArray()
+            p.enabledWidgets.forEach { widgetsArr.put(it) }
+            put("enabledWidgets", widgetsArr)
+        }
+    }
+
+    private fun preferencesFromJson(obj: JSONObject, fallback: LauncherPreferences): LauncherPreferences {
+        val widgetsArr = obj.optJSONArray("enabledWidgets")
+        val widgets = if (widgetsArr != null) {
+            buildSet {
+                for (i in 0 until widgetsArr.length()) {
+                    add(widgetsArr.optString(i))
+                }
+            }.filter { it.isNotBlank() }.toSet()
+        } else {
+            fallback.enabledWidgets
+        }
+        val tabletShapeStr = obj.optString("tabletExpandedFolderIconShape", "")
+        return LauncherPreferences(
+            themeMode = runCatching { ThemeMode.valueOf(obj.optString("themeMode", fallback.themeMode.name)) }
+                .getOrDefault(fallback.themeMode),
+            uiAppearance = runCatching { UiAppearance.valueOf(obj.optString("uiAppearance", fallback.uiAppearance.name)) }
+                .getOrDefault(fallback.uiAppearance),
+            colorPaletteSeed = runCatching { ColorPaletteSeed.valueOf(obj.optString("colorPaletteSeed", fallback.colorPaletteSeed.name)) }
+                .getOrDefault(fallback.colorPaletteSeed),
+            deviceMode = runCatching { DeviceMode.valueOf(obj.optString("deviceMode", fallback.deviceMode.name)) }
+                .getOrDefault(fallback.deviceMode),
+            iconShape = runCatching { IconShape.valueOf(obj.optString("iconShape", fallback.iconShape.name)) }
+                .getOrDefault(fallback.iconShape),
+            iconPackStyle = runCatching { IconPackStyle.valueOf(obj.optString("iconPackStyle", fallback.iconPackStyle.name)) }
+                .getOrDefault(fallback.iconPackStyle),
+            iconSize = runCatching { IconSize.valueOf(obj.optString("iconSize", fallback.iconSize.name)) }
+                .getOrDefault(fallback.iconSize),
+            tabletFolderSize = runCatching { TabletFolderSize.valueOf(obj.optString("tabletFolderSize", fallback.tabletFolderSize.name)) }
+                .getOrDefault(fallback.tabletFolderSize),
+            tabletExpandedFolderIconShape = tabletShapeStr.takeIf { it.isNotBlank() }?.let {
+                runCatching { IconShape.valueOf(it) }.getOrNull()
+            },
+            tabletFolderBackdrop = runCatching { TabletFolderBackdrop.valueOf(obj.optString("tabletFolderBackdrop", fallback.tabletFolderBackdrop.name)) }
+                .getOrDefault(fallback.tabletFolderBackdrop),
+            showAppLabels = obj.optBoolean("showAppLabels", fallback.showAppLabels),
+            drawerLayoutMode = runCatching { DrawerLayoutMode.valueOf(obj.optString("drawerLayoutMode", fallback.drawerLayoutMode.name)) }
+                .getOrDefault(fallback.drawerLayoutMode),
+            dockAppCount = obj.optInt("dockAppCount", fallback.dockAppCount).coerceIn(3, 5),
+            autoLaunchSingleMatch = obj.optBoolean("autoLaunchSingleMatch", fallback.autoLaunchSingleMatch),
+            enableSmartSearch = obj.optBoolean("enableSmartSearch", fallback.enableSmartSearch),
+            enableProductivityShelf = obj.optBoolean("enableProductivityShelf", fallback.enableProductivityShelf),
+            allowThirdPartyWidgets = obj.optBoolean("allowThirdPartyWidgets", fallback.allowThirdPartyWidgets),
+            dynamicWallpaperColors = obj.optBoolean("dynamicWallpaperColors", fallback.dynamicWallpaperColors),
+            hapticFeedbackEnabled = obj.optBoolean("hapticFeedbackEnabled", fallback.hapticFeedbackEnabled),
+            showHomeGridGuides = obj.optBoolean("showHomeGridGuides", fallback.showHomeGridGuides),
+            wallpaperThemeIndex = obj.optInt("wallpaperThemeIndex", fallback.wallpaperThemeIndex),
+            homePageCount = obj.optInt("homePageCount", fallback.homePageCount).coerceIn(1, 5),
+            enabledWidgets = widgets
+        )
+    }
+
+    fun switchConfigProfile(profileId: String): AuroraConfigProfile? {
+        val current = _configsState.value
+        val target = current.profiles.firstOrNull { it.id == profileId } ?: return null
+        saveConfigsState(current.copy(activeProfileId = target.id))
+        applyPreferences(target.preferences)
+        return target
+    }
+
+    fun createConfigProfile(
+        name: String,
+        subtitle: String,
+        avatarPreset: ConfigAvatarPreset,
+        copyFromCurrent: Boolean = true,
+        customAvatarPath: String? = null,
+        activateImmediately: Boolean = true
+    ): AuroraConfigProfile {
+        val cleanName = name.trim().ifBlank { "Custom ConFig" }
+        val basePrefs = if (copyFromCurrent) _preferences.value else LauncherPreferences()
+        val created = AuroraConfigProfile(
+            id = "config_${UUID.randomUUID().toString().take(8)}",
+            name = cleanName,
+            subtitle = subtitle.trim().ifBlank { "${basePrefs.uiAppearance.label} • ${basePrefs.themeMode.label}" },
+            avatarPreset = avatarPreset,
+            customAvatarPath = customAvatarPath,
+            preferences = basePrefs
+        )
+        val current = _configsState.value
+        val nextActiveId = if (activateImmediately) created.id else current.activeProfileId
+        saveConfigsState(
+            AuroraConfigsState(
+                profiles = current.profiles + created,
+                activeProfileId = nextActiveId
+            )
+        )
+        if (activateImmediately) {
+            applyPreferences(created.preferences)
+        }
+        return created
+    }
+
+    fun updateConfigProfileMeta(
+        profileId: String,
+        name: String,
+        subtitle: String,
+        avatarPreset: ConfigAvatarPreset,
+        clearCustomPhoto: Boolean = false
+    ) {
+        val current = _configsState.value
+        val updated = current.profiles.map { profile ->
+            if (profile.id == profileId) {
+                if (clearCustomPhoto && profile.customAvatarPath != null) {
+                    runCatching { File(profile.customAvatarPath).delete() }
+                }
+                profile.copy(
+                    name = name.trim().ifBlank { profile.name },
+                    subtitle = subtitle.trim(),
+                    avatarPreset = avatarPreset,
+                    customAvatarPath = if (clearCustomPhoto) null else profile.customAvatarPath
+                )
+            } else {
+                profile
+            }
+        }
+        saveConfigsState(current.copy(profiles = updated))
+    }
+
+    fun updateConfigProfilePreferences(
+        profileId: String,
+        update: (LauncherPreferences) -> LauncherPreferences
+    ) {
+        val current = _configsState.value
+        var appliedPrefs: LauncherPreferences? = null
+        val updated = current.profiles.map { profile ->
+            if (profile.id == profileId) {
+                val nextPrefs = update(profile.preferences)
+                appliedPrefs = nextPrefs
+                profile.copy(preferences = nextPrefs)
+            } else {
+                profile
+            }
+        }
+        saveConfigsState(current.copy(profiles = updated))
+        if (profileId == current.activeProfileId && appliedPrefs != null) {
+            applyPreferences(appliedPrefs!!)
+        }
+    }
+
+    fun duplicateConfigProfile(profileId: String): AuroraConfigProfile? {
+        val current = _configsState.value
+        val source = current.profiles.firstOrNull { it.id == profileId } ?: return null
+        val copy = source.copy(
+            id = "config_${UUID.randomUUID().toString().take(8)}",
+            name = "${source.name} Copy",
+            customAvatarPath = null
+        )
+        saveConfigsState(
+            AuroraConfigsState(
+                profiles = current.profiles + copy,
+                activeProfileId = copy.id
+            )
+        )
+        applyPreferences(copy.preferences)
+        return copy
+    }
+
+    fun deleteConfigProfile(profileId: String): Boolean {
+        val current = _configsState.value
+        if (current.profiles.size <= 1) return false
+        val target = current.profiles.firstOrNull { it.id == profileId } ?: return false
+        if (target.customAvatarPath != null) {
+            runCatching { File(target.customAvatarPath).delete() }
+        }
+        val remaining = current.profiles.filterNot { it.id == profileId }
+        val wasActive = current.activeProfileId == profileId
+        val nextActive = if (wasActive) remaining.first() else current.activeProfile ?: remaining.first()
+        saveConfigsState(
+            AuroraConfigsState(
+                profiles = remaining,
+                activeProfileId = nextActive.id
+            )
+        )
+        if (wasActive) {
+            applyPreferences(nextActive.preferences)
+        }
+        return true
+    }
+
+    suspend fun saveConfigAvatarFromUri(profileId: String, uri: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val avatarsDir = File(context.filesDir, "aurora_config_avatars").apply { mkdirs() }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+
+            var sampleSize = 1
+            val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+            while (maxDim / sampleSize > 512) {
+                sampleSize *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+            } ?: return@withContext null
+
+            val side = minOf(decoded.width, decoded.height)
+            val cropX = ((decoded.width - side) / 2).coerceAtLeast(0)
+            val cropY = ((decoded.height - side) / 2).coerceAtLeast(0)
+            val square = Bitmap.createBitmap(decoded, cropX, cropY, side, side)
+            val targetSize = minOf(side, 320)
+            val scaled = if (square.width != targetSize) {
+                Bitmap.createScaledBitmap(square, targetSize, targetSize, true)
+            } else {
+                square
+            }
+
+            val outFile = File(avatarsDir, "${profileId}_${System.currentTimeMillis()}.jpg")
+            FileOutputStream(outFile).use { fos ->
+                scaled.compress(Bitmap.CompressFormat.JPEG, 90, fos)
+            }
+            if (scaled !== square) scaled.recycle()
+            if (square !== decoded) square.recycle()
+            decoded.recycle()
+
+            val current = _configsState.value
+            val previousPath = current.profiles.firstOrNull { it.id == profileId }?.customAvatarPath
+            if (previousPath != null && previousPath != outFile.absolutePath) {
+                runCatching { File(previousPath).delete() }
+            }
+            val updated = current.profiles.map { profile ->
+                if (profile.id == profileId) profile.copy(customAvatarPath = outFile.absolutePath) else profile
+            }
+            saveConfigsState(current.copy(profiles = updated))
+            outFile.absolutePath
+        }.getOrNull()
+    }
+
+    // ==================== Portable .config File Export & Import ====================
+
+    fun exportConfigProfileJson(profileId: String): Pair<String, String>? {
+        val profile = _configsState.value.profiles.firstOrNull { it.id == profileId } ?: return null
+        val fileName = AuroraConfigFileHelper.suggestedFileName(profile.name)
+        val json = AuroraConfigFileHelper.encodeSingleProfile(profile, ::preferencesToJson)
+        return fileName to json
+    }
+
+    fun exportAllConfigsBundleJson(): Pair<String, String> {
+        val current = _configsState.value
+        val fileName = AuroraConfigFileHelper.suggestedFileName("AuroraConFigs_Bundle")
+        val json = AuroraConfigFileHelper.encodeBundle(
+            profiles = current.profiles,
+            activeProfileId = current.activeProfileId,
+            preferencesToJson = ::preferencesToJson
+        )
+        return fileName to json
+    }
+
+    fun createShareIntentForProfile(profileId: String): Intent? {
+        val (fileName, json) = exportConfigProfileJson(profileId) ?: return null
+        return AuroraConfigFileHelper.createShareIntent(context, fileName, json)
+    }
+
+    fun createShareIntentForBundle(): Intent? {
+        val (fileName, json) = exportAllConfigsBundleJson()
+        return AuroraConfigFileHelper.createShareIntent(context, fileName, json)
+    }
+
+    suspend fun writeConfigToUri(uri: Uri, content: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(content.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } ?: throw IllegalStateException("Unable to open destination .config file.")
+            Unit
+        }
+    }
+
+    suspend fun importConfigsFromUri(uri: Uri): Result<ConfigImportResult> {
+        val decodedResult = withContext(Dispatchers.IO) {
+            AuroraConfigFileHelper.decodeFromUri(
+                context = context,
+                uri = uri,
+                fallbackPrefs = _preferences.value,
+                preferencesFromJson = ::preferencesFromJson
+            )
+        }
+        return decodedResult.map { result ->
+            val current = _configsState.value
+            val existingNames = current.profiles.map { it.name.lowercase() }.toMutableSet()
+            val deduplicated = result.importedProfiles.map { incoming ->
+                var finalName = incoming.name
+                if (finalName.lowercase() in existingNames) {
+                    finalName = "${incoming.name} (Imported)"
+                    var counter = 2
+                    while (finalName.lowercase() in existingNames) {
+                        finalName = "${incoming.name} ($counter)"
+                        counter++
+                    }
+                }
+                existingNames.add(finalName.lowercase())
+                incoming.copy(name = finalName)
+            }
+
+            val firstImported = deduplicated.first()
+            saveConfigsState(
+                AuroraConfigsState(
+                    profiles = current.profiles + deduplicated,
+                    activeProfileId = firstImported.id
+                )
+            )
+            applyPreferences(firstImported.preferences)
+            ConfigImportResult(importedProfiles = deduplicated, isBundle = result.isBundle)
         }
     }
 }

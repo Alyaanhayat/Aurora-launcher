@@ -40,8 +40,6 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -64,6 +62,9 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -78,6 +79,12 @@ import com.example.model.IconPackStyle
 import com.example.model.IconShape
 import com.example.ui.components.AppIconGraphic
 import com.example.ui.components.getIconShape
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonGlassButton
+import com.example.ui.theme.horizonGlassChipColors
+import com.example.ui.theme.horizonGlassSurface
+import com.example.ui.theme.horizonTranslucentBackdropColor
+import com.example.ui.theme.horizonTranslucentBorderColor
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -91,6 +98,8 @@ fun SmartSearchOverlay(
 ) {
     BackHandler { onDismiss() }
 
+    val isHorizonUi = LocalHorizonUiEnabled.current
+    val colorScheme = MaterialTheme.colorScheme
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<AppCategory?>(null) }
     val focusRequester = remember { FocusRequester() }
@@ -123,18 +132,20 @@ fun SmartSearchOverlay(
         }
     }
 
-    val translucentBackdrop = Brush.verticalGradient(
-        colors = listOf(
-            MaterialTheme.colorScheme.background.copy(alpha = 0.76f),
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.66f),
-            MaterialTheme.colorScheme.background.copy(alpha = 0.78f)
+    val isDarkSurface = colorScheme.background.luminance() < 0.5f
+    val backdropBrush: Brush = if (isHorizonUi) {
+        SolidColor(
+            horizonTranslucentBackdropColor(colorScheme)
+                .copy(alpha = if (isDarkSurface) 0.36f else 0.44f)
         )
-    )
+    } else {
+        SolidColor(colorScheme.background)
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(translucentBackdrop)
+            .background(backdropBrush)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -156,58 +167,92 @@ fun SmartSearchOverlay(
             ) {
                 IconButton(
                     onClick = onDismiss,
-                    modifier = Modifier.testTag("search_back_button")
+                    modifier = Modifier
+                        .size(44.dp)
+                        .then(
+                            if (isHorizonUi) Modifier.horizonGlassButton(shape = CircleShape, emphasized = false)
+                            else Modifier
+                        )
+                        .testTag("search_back_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.ArrowBack,
                         contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.onBackground
+                        tint = colorScheme.onBackground
                     )
                 }
 
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search apps, shortcuts, or calculate...") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(
-                                    imageVector = Icons.Default.Clear,
-                                    contentDescription = "Clear",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(
-                        onSearch = {
-                            if (filteredApps.isNotEmpty()) {
-                                onAppClick(filteredApps.first())
-                            }
-                        }
-                    ),
-                    shape = RoundedCornerShape(28.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.68f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.52f),
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
-                    ),
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Box(
                     modifier = Modifier
                         .weight(1f)
-                        .focusRequester(focusRequester)
-                        .testTag("smart_search_text_input")
-                )
+                        .then(
+                            if (isHorizonUi) {
+                                Modifier.horizonGlassSurface(
+                                    shape = RoundedCornerShape(28.dp),
+                                    alphaScale = 1.05f,
+                                    isHighlighted = true
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search apps, shortcuts, or calculate...") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                tint = colorScheme.primary
+                            )
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Clear,
+                                        contentDescription = "Clear",
+                                        tint = colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                if (filteredApps.isNotEmpty()) {
+                                    onAppClick(filteredApps.first())
+                                }
+                            }
+                        ),
+                        shape = RoundedCornerShape(28.dp),
+                        colors = if (isHorizonUi) {
+                            OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedBorderColor = Color.Transparent,
+                                unfocusedBorderColor = Color.Transparent
+                            )
+                        } else {
+                            val solidSearchFill = lerp(colorScheme.surface, colorScheme.surfaceVariant, 0.52f)
+                            OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = solidSearchFill,
+                                unfocusedContainerColor = solidSearchFill,
+                                focusedBorderColor = colorScheme.primary,
+                                unfocusedBorderColor = colorScheme.outlineVariant
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                            .testTag("smart_search_text_input")
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -225,16 +270,24 @@ fun SmartSearchOverlay(
                             selectedCategory = if (isSelected) null else cat
                         },
                         label = { Text(cat.title, fontSize = 12.sp) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.48f),
-                            labelColor = MaterialTheme.colorScheme.onSurface
-                        ),
+                        colors = if (isHorizonUi) {
+                            horizonGlassChipColors()
+                        } else {
+                            FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colorScheme.primary,
+                                selectedLabelColor = colorScheme.onPrimary,
+                                containerColor = lerp(colorScheme.surface, colorScheme.surfaceVariant, 0.45f),
+                                labelColor = colorScheme.onSurface
+                            )
+                        },
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
                             selected = isSelected,
-                            borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                            borderColor = if (isHorizonUi) {
+                                horizonTranslucentBorderColor(colorScheme, isHighlighted = isSelected)
+                            } else {
+                                colorScheme.outlineVariant
+                            }
                         )
                     )
                 }
@@ -244,15 +297,22 @@ fun SmartSearchOverlay(
 
             // Live Calculator Result Card
             if (mathResult != null) {
-                Card(
+                val calcShape = RoundedCornerShape(18.dp)
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 6.dp)
-                        .testTag("search_calculator_card"),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.82f)
-                    ),
-                    shape = RoundedCornerShape(18.dp)
+                        .then(
+                            if (isHorizonUi) {
+                                Modifier.horizonGlassSurface(shape = calcShape, alphaScale = 1.1f, isHighlighted = true)
+                            } else {
+                                Modifier
+                                    .clip(calcShape)
+                                    .background(colorScheme.primaryContainer)
+                                    .border(1.dp, colorScheme.outlineVariant, calcShape)
+                            }
+                        )
+                        .testTag("search_calculator_card")
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -265,7 +325,7 @@ fun SmartSearchOverlay(
                             Icon(
                                 imageVector = Icons.Default.Calculate,
                                 contentDescription = "Calculator",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                tint = colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
@@ -273,12 +333,12 @@ fun SmartSearchOverlay(
                                 Text(
                                     text = searchQuery,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                    color = colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                                 )
                                 Text(
                                     text = "= $mathResult",
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    color = colorScheme.onPrimaryContainer
                                 )
                             }
                         }
@@ -286,12 +346,17 @@ fun SmartSearchOverlay(
                         IconButton(
                             onClick = {
                                 clipboardManager.setText(AnnotatedString(mathResult))
+                            },
+                            modifier = if (isHorizonUi) {
+                                Modifier.horizonGlassButton(shape = CircleShape, emphasized = false)
+                            } else {
+                                Modifier
                             }
                         ) {
                             Icon(
                                 imageVector = Icons.Default.ContentCopy,
                                 contentDescription = "Copy result",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                tint = colorScheme.onPrimaryContainer
                             )
                         }
                     }
@@ -300,22 +365,28 @@ fun SmartSearchOverlay(
 
             // Web Search Action Card if user is typing
             if (searchQuery.isNotBlank()) {
-                Card(
+                val webShape = RoundedCornerShape(16.dp)
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .then(
+                            if (isHorizonUi) {
+                                Modifier.horizonGlassSurface(shape = webShape)
+                            } else {
+                                Modifier
+                                    .clip(webShape)
+                                    .background(lerp(colorScheme.surface, colorScheme.surfaceVariant, 0.45f))
+                                    .border(1.dp, colorScheme.outlineVariant, webShape)
+                            }
+                        )
                         .clickable {
                             val webIntent = Intent(
                                 Intent.ACTION_VIEW,
                                 Uri.parse("https://www.google.com/search?q=${Uri.encode(searchQuery)}")
                             )
                             runCatching { context.startActivity(webIntent) }
-                        },
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.56f)
-                    ),
-                    shape = RoundedCornerShape(16.dp)
+                        }
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -324,14 +395,14 @@ fun SmartSearchOverlay(
                         Icon(
                             imageVector = Icons.Default.OpenInBrowser,
                             contentDescription = "Search Web",
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = "Search web for \"$searchQuery\"",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = colorScheme.primary,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -356,30 +427,39 @@ fun SmartSearchOverlay(
                             Text(
                                 text = "No matching apps found",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = colorScheme.onSurfaceVariant
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "Try searching Google above or adjust your keywords",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                color = colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                             )
                         }
                     }
                 } else {
                     items(filteredApps, key = { it.id }, contentType = { "search_app_row" }) { app ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
+                        val rowShape = RoundedCornerShape(16.dp)
+                        val rowModifier = if (isHorizonUi) {
+                            Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.42f))
+                                .horizonGlassSurface(shape = rowShape, alphaScale = 0.92f)
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
+                                .clip(rowShape)
+                                .background(lerp(colorScheme.surface, colorScheme.surfaceVariant, 0.35f))
                                 .border(
                                     width = 1.dp,
-                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f),
-                                    shape = RoundedCornerShape(16.dp)
+                                    color = colorScheme.outlineVariant,
+                                    shape = rowShape
                                 )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = rowModifier
                                 .clickable { onAppClick(app) }
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                                 .testTag("search_result_${app.packageName.replace('.', '_')}")
@@ -397,12 +477,12 @@ fun SmartSearchOverlay(
                                     text = app.displayLabel,
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = colorScheme.onSurface
                                 )
                                 Text(
                                     text = "${app.category.title} • ${app.packageName}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = colorScheme.onSurfaceVariant,
                                     maxLines = 1
                                 )
                             }

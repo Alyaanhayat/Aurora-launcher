@@ -3,6 +3,8 @@ package com.example
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
@@ -14,6 +16,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -25,16 +28,20 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.AppDrawerSide
 import com.example.model.DeviceMode
+import com.example.model.UiAppearance
 import com.example.ui.components.AppContextMenu
 import com.example.ui.components.AppVaultAuthDialog
 import com.example.ui.components.AppVaultSheet
@@ -48,10 +55,12 @@ import com.example.ui.screens.AppDrawerSheet
 import com.example.ui.screens.CrashAssistantScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LauncherSettingsDialog
+import com.example.ui.screens.SetupWizardScreen
 import com.example.ui.screens.SmartSearchOverlay
 import com.example.ui.theme.AuraLauncherTheme
 import com.example.util.LauncherManager
 import com.example.util.SystemAppWidgetHelper
+import com.example.util.WallpaperHelper
 import com.example.viewmodel.LauncherViewModel
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -69,7 +78,8 @@ class MainActivity : ComponentActivity() {
     private var pendingConfigureWidgetId: Int = -1
     private var pendingConfigureInfo: AppWidgetProviderInfo? = null
     private var pendingConfigureTarget: WidgetPickerTarget? = null
-    private var pendingIsReconfigure: Boolean = false
+    private var pendingConfigureIsReconfigure: Boolean = false
+    private var pendingConfigImportUri by mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -82,9 +92,16 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         window.setBackgroundDrawableResource(android.R.color.transparent)
         enableEdgeToEdge()
+        extractIncomingConfigUri(intent)?.let { pendingConfigImportUri = it }
 
         setContent {
+            LaunchedEffect(pendingConfigImportUri) {
+                val uri = pendingConfigImportUri ?: return@LaunchedEffect
+                pendingConfigImportUri = null
+                viewModel.importAuroraConfigFromUri(uri)
+            }
             val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+            val auroraConfigs by viewModel.auroraConfigs.collectAsStateWithLifecycle()
             val allApps by viewModel.allApps.collectAsStateWithLifecycle()
             val dockedApps by viewModel.dockedApps.collectAsStateWithLifecycle()
             val homeGridAppsMap by viewModel.homeGridAppsMap.collectAsStateWithLifecycle()
@@ -117,7 +134,7 @@ class MainActivity : ComponentActivity() {
                         pendingConfigureWidgetId = appWidgetId
                         pendingConfigureInfo = providerInfo
                         pendingConfigureTarget = target
-                        pendingIsReconfigure = false
+                        pendingConfigureIsReconfigure = false
                         val launched = SystemAppWidgetHelper.launchConfigureActivity(this, appWidgetId)
                         if (!launched) {
                             pendingConfigureWidgetId = -1
@@ -194,6 +211,7 @@ class MainActivity : ComponentActivity() {
 
             AuraLauncherTheme(
                 themeMode = preferences.themeMode,
+                uiAppearance = preferences.uiAppearance,
                 paletteSeed = preferences.colorPaletteSeed,
                 wallpaperThemeIndex = preferences.wallpaperThemeIndex,
                 dynamicWallpaperColors = preferences.dynamicWallpaperColors
@@ -213,7 +231,44 @@ class MainActivity : ComponentActivity() {
                         DeviceMode.AUTO -> maxWidth >= 600.dp
                     }
 
-                    // Base Home Screen
+                    val shouldBlurHomeBackground =
+                        !uiState.isSetupOpen &&
+                            (uiState.isDrawerOpen ||
+                                (uiState.isSearchOpen && preferences.uiAppearance == UiAppearance.HORIZON_UI)) &&
+                            !uiState.isSettingsOpen &&
+                            !uiState.isCrashAssistantOpen
+
+                    val drawerBlurRadius by animateDpAsState(
+                        targetValue = if (shouldBlurHomeBackground) 28.dp else 0.dp,
+                        animationSpec = tween(durationMillis = 200),
+                        label = "drawer_bg_blur"
+                    )
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        LaunchedEffect(shouldBlurHomeBackground, preferences.wallpaperThemeIndex) {
+                            val blurSystemWallpaper =
+                                shouldBlurHomeBackground && preferences.wallpaperThemeIndex == 0
+                            runCatching {
+                                window.setBackgroundBlurRadius(if (blurSystemWallpaper) 64 else 0)
+                            }
+                        }
+                    }
+
+                    // Base Home Screen (blurred smoothly while App Drawer or Smart Search is open)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (drawerBlurRadius > 0.dp) {
+                                    Modifier.blur(
+                                        radius = drawerBlurRadius,
+                                        edgeTreatment = BlurredEdgeTreatment.Rectangle
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    ) {
                     HomeScreen(
                         preferences = preferences,
                         allApps = allApps,
@@ -247,7 +302,7 @@ class MainActivity : ComponentActivity() {
                             viewModel.updatePreferences { it.copy(enabledWidgets = updated) }
                         },
                         onCycleWallpaper = {
-                            val next = (preferences.wallpaperThemeIndex + 1) % 5
+                            val next = (preferences.wallpaperThemeIndex + 1) % WallpaperHelper.presets.size
                             viewModel.updatePreferences { it.copy(wallpaperThemeIndex = next) }
                         },
                         onPlaceAppOnHomeGrid = { page, app, row, col, cols, rows ->
@@ -303,7 +358,7 @@ class MainActivity : ComponentActivity() {
                             pendingConfigureWidgetId = widgetId
                             pendingConfigureInfo = SystemAppWidgetHelper.getAppWidgetInfo(applicationContext, widgetId)
                             pendingConfigureTarget = null
-                            pendingIsReconfigure = true
+                            pendingConfigureIsReconfigure = true
                             SystemAppWidgetHelper.launchConfigureActivity(this@MainActivity, widgetId)
                         },
                         onRemoveThirdPartyWidget = { widgetId ->
@@ -343,10 +398,11 @@ class MainActivity : ComponentActivity() {
                         },
                         onCurrentHomePageChanged = { activeHomePage = it }
                     )
+                    }
 
                     // App Drawer Overlay with tablet-aware slide-in physics
                     AnimatedVisibility(
-                        visible = uiState.isDrawerOpen,
+                        visible = uiState.isDrawerOpen && !uiState.isSearchOpen,
                         enter = fadeIn(animationSpec = tween(durationMillis = 150)),
                         exit = fadeOut(animationSpec = tween(durationMillis = 140))
                     ) {
@@ -443,6 +499,7 @@ class MainActivity : ComponentActivity() {
                         val previewApps = remember(visibleApps) { visibleApps.take(4) }
                         LauncherSettingsDialog(
                             preferences = preferences,
+                            auroraConfigs = auroraConfigs,
                             hiddenApps = hiddenApps,
                             allApps = visibleApps,
                             previewApps = previewApps,
@@ -456,11 +513,34 @@ class MainActivity : ComponentActivity() {
                             onAssignAppIcon = { pkg, path -> viewModel.assignAppIconFromPack(pkg, path) },
                             onClearImportedIconPack = { viewModel.clearImportedIconPack() },
                             onUpdatePreferences = { update -> viewModel.updatePreferences(update) },
+                            onSwitchAuroraConfig = { id -> viewModel.switchAuroraConfig(id) },
+                            onCreateAuroraConfig = { name, subtitle, preset, copyCurrent, uri ->
+                                viewModel.createAuroraConfig(name, subtitle, preset, copyCurrent, uri)
+                            },
+                            onUpdateAuroraConfigMeta = { id, name, subtitle, preset, clearPhoto ->
+                                viewModel.updateAuroraConfigMeta(id, name, subtitle, preset, clearPhoto)
+                            },
+                            onSetAuroraConfigPhoto = { id, uri ->
+                                viewModel.setAuroraConfigAvatarPhoto(id, uri)
+                            },
+                            onUpdateAuroraConfigPrefs = { id, update ->
+                                viewModel.updateAuroraConfigPreferences(id, update)
+                            },
+                            onDuplicateAuroraConfig = { id -> viewModel.duplicateAuroraConfig(id) },
+                            onDeleteAuroraConfig = { id -> viewModel.deleteAuroraConfig(id) },
+                            onGetSuggestedConfigFileName = { id -> viewModel.getSuggestedConfigFileName(id) },
+                            onGetSuggestedBundleFileName = { viewModel.getSuggestedBundleFileName() },
+                            onShareAuroraConfigFile = { id -> viewModel.shareAuroraConfigFile(id) },
+                            onShareAllAuroraConfigsBundle = { viewModel.shareAllAuroraConfigsBundle() },
+                            onSaveAuroraConfigToUri = { id, uri -> viewModel.saveAuroraConfigToUri(id, uri) },
+                            onSaveAllAuroraConfigsBundleToUri = { uri -> viewModel.saveAllAuroraConfigsBundleToUri(uri) },
+                            onImportAuroraConfigFromUri = { uri -> viewModel.importAuroraConfigFromUri(uri) },
                             onUnhideApp = { viewModel.unhideApp(it) },
                             onOpenCrashAssistant = {
                                 viewModel.closeSettings()
                                 viewModel.openCrashAssistant()
                             },
+                            onOpenSetup = { viewModel.openSetup() },
                             onDismiss = { viewModel.closeSettings() }
                         )
                     }
@@ -480,6 +560,27 @@ class MainActivity : ComponentActivity() {
                         CrashAssistantScreen(
                             isTabletLayout = isTabletLayout,
                             onDismiss = { viewModel.closeCrashAssistant() }
+                        )
+                    }
+
+                    // First-time Setup Screen
+                    AnimatedVisibility(
+                        visible = uiState.isSetupOpen,
+                        enter = fadeIn(animationSpec = tween(durationMillis = 200)),
+                        exit = fadeOut(animationSpec = tween(durationMillis = 200))
+                    ) {
+                        val visibleSetupPreviewApps = remember(allApps) {
+                            allApps.filter { !it.isHidden }.take(4)
+                        }
+                        SetupWizardScreen(
+                            preferences = preferences,
+                            auroraConfigs = auroraConfigs,
+                            previewApps = visibleSetupPreviewApps,
+                            isDefaultLauncher = uiState.isDefaultLauncher,
+                            onUpdatePreferences = { update -> viewModel.updatePreferences(update) },
+                            onSetDefaultLauncher = onSetDefaultLauncher,
+                            onImportAuroraConfigFromUri = { uri -> viewModel.importAuroraConfigFromUri(uri) },
+                            onCompleteSetup = { viewModel.completeSetup() }
                         )
                     }
 
@@ -638,12 +739,12 @@ class MainActivity : ComponentActivity() {
                 ?: pendingConfigureWidgetId
             val info = pendingConfigureInfo
             val target = pendingConfigureTarget
-            val isReconfigure = pendingIsReconfigure
+            val isReconfigure = pendingConfigureIsReconfigure
 
             pendingConfigureWidgetId = -1
             pendingConfigureInfo = null
             pendingConfigureTarget = null
-            pendingIsReconfigure = false
+            pendingConfigureIsReconfigure = false
 
             if (!isReconfigure && widgetId >= 0) {
                 if (resultCode == RESULT_OK && info != null && target != null) {
@@ -688,12 +789,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractIncomingConfigUri(intent)?.let { pendingConfigImportUri = it }
+    }
+
+    private fun extractIncomingConfigUri(intent: Intent?): Uri? {
+        val action = intent?.action ?: return null
+        if (action != ACTION_IMPORT_CONFIG && action != Intent.ACTION_VIEW) return null
+        val uri = intent.data ?: return null
+        intent.data = null
+        return uri
+    }
+
     override fun onResume() {
         super.onResume()
         viewModel.checkDefaultLauncherStatus()
     }
 
     companion object {
+        const val ACTION_IMPORT_CONFIG = "com.example.ACTION_IMPORT_CONFIG"
         private val failsafeHandlerInstalled = AtomicBoolean(false)
     }
 }

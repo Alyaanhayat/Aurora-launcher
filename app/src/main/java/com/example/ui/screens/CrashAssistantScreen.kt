@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,17 +38,14 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -67,10 +65,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.components.CrashLogEntry
-import com.example.ui.components.FailsafePurpleBorder
-import com.example.ui.components.FailsafePurpleDark
-import com.example.ui.components.FailsafePurplePrimary
 import com.example.ui.components.RenderFailsafeMonitor
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonGlassButton
+import com.example.ui.theme.horizonGlassButtonBorder
+import com.example.ui.theme.horizonGlassButtonColors
+import com.example.ui.theme.horizonGlassSurface
+import com.example.ui.theme.horizonScreenBackground
+import com.example.ui.theme.horizonTranslucentBorderColor
+import com.example.ui.theme.horizonTranslucentButtonColor
+import com.example.ui.theme.horizonTranslucentInnerColor
 
 @Composable
 fun CrashAssistantScreen(
@@ -84,11 +88,12 @@ fun CrashAssistantScreen(
     val softwareFallbackActive by RenderFailsafeMonitor.softwareFallbackActive.collectAsState()
     val simulatedTest by RenderFailsafeMonitor.simulatedTestMode.collectAsState()
     val colorScheme = MaterialTheme.colorScheme
+    val isHorizonUi = LocalHorizonUiEnabled.current
 
-    Surface(
-        color = colorScheme.background,
+    Box(
         modifier = Modifier
             .fillMaxSize()
+            .horizonScreenBackground()
             .testTag("crash_assistant_screen")
     ) {
         Column(
@@ -98,53 +103,82 @@ fun CrashAssistantScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            // Top App Bar
+            // Top App Bar styled to match Aurora Settings
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(colorScheme.surface)
                     .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .heightIn(min = 52.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     IconButton(
                         onClick = onDismiss,
-                        modifier = Modifier.testTag("crash_assistant_back_button")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .then(
+                                if (isHorizonUi) Modifier.horizonGlassButton(CircleShape, emphasized = false)
+                                else Modifier
+                            )
+                            .testTag("crash_assistant_back_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = colorScheme.onSurface
+                            tint = colorScheme.onBackground
                         )
                     }
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(FailsafePurplePrimary.copy(alpha = 0.18f))
+                            .background(
+                                if (isHorizonUi) horizonTranslucentInnerColor(colorScheme)
+                                else colorScheme.primary.copy(alpha = 0.16f)
+                            )
+                            .then(
+                                if (isHorizonUi) {
+                                    Modifier.border(
+                                        1.dp,
+                                        horizonTranslucentBorderColor(colorScheme, isHighlighted = true),
+                                        CircleShape
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
                     ) {
                         Icon(
                             imageVector = Icons.Default.BugReport,
                             contentDescription = "Crash Assistant",
-                            tint = FailsafePurplePrimary,
+                            tint = colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
                             text = "Crash Assistant",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 21.sp
+                            ),
+                            color = colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${crashHistory.size} saved crash log(s)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colorScheme.onSurfaceVariant
+                            text = "Aurora Beta 4 • ${crashHistory.size} saved crash log(s)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -155,7 +189,13 @@ fun CrashAssistantScreen(
                             RenderFailsafeMonitor.clearCrashHistory(context)
                             RenderFailsafeMonitor.clearActiveFaults(context)
                         },
-                        modifier = Modifier.testTag("crash_assistant_clear_all")
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .then(
+                                if (isHorizonUi) Modifier.horizonGlassButton(CircleShape, emphasized = false)
+                                else Modifier
+                            )
+                            .testTag("crash_assistant_clear_all")
                     ) {
                         Icon(
                             imageVector = Icons.Default.DeleteSweep,
@@ -171,109 +211,220 @@ fun CrashAssistantScreen(
                     .fillMaxWidth()
                     .weight(1f)
                     .widthIn(max = if (isTabletLayout) 740.dp else Dp.Unspecified)
+                    .padding(horizontal = 16.dp)
             ) {
-                // Current Device Telemetry Summary Card
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = colorScheme.surfaceVariant.copy(alpha = 0.55f)),
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier
+                AndroidSettingsCategoryHeader(title = "Device & Renderer")
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Device Telemetry & Render Mode Card
+                val deviceCardShape = RoundedCornerShape(24.dp)
+                val deviceCardModifier = if (isHorizonUi) {
+                    Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .horizonGlassSurface(
+                            shape = deviceCardShape,
+                            isHighlighted = softwareFallbackActive || simulatedTest
+                        )
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(deviceCardShape)
+                        .background(settingsCardSurfaceColor())
+                        .border(
+                            width = 1.dp,
+                            color = colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            shape = deviceCardShape
+                        )
+                }
+
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = deviceCardModifier.padding(16.dp)
                 ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(14.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(colorScheme.primary.copy(alpha = 0.14f))
+                            ) {
                                 Icon(
                                     imageVector = Icons.Default.PhoneAndroid,
                                     contentDescription = null,
                                     tint = colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
-                                    color = colorScheme.onSurface
-                                )
                             }
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(
-                                        if (softwareFallbackActive) FailsafePurplePrimary.copy(alpha = 0.22f)
-                                        else colorScheme.primaryContainer
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = if (softwareFallbackActive) "Software Render Mode" else "Hardware GPU",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (softwareFallbackActive) FailsafePurplePrimary else colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) • ABI: ${Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"}",
-                            fontSize = 12.sp,
-                            color = colorScheme.onSurfaceVariant
-                        )
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    RenderFailsafeMonitor.setSimulatedTestMode(!simulatedTest)
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("crash_assistant_test_trigger")
-                            ) {
-                                Text(
-                                    text = if (simulatedTest) "Stop Failsafe Test" else "Simulate Render Error",
-                                    fontSize = 12.sp,
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}",
+                                style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.SemiBold,
-                                    color = FailsafePurplePrimary
+                                    fontSize = 15.sp
+                                ),
+                                color = colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    when {
+                                        isHorizonUi -> horizonTranslucentButtonColor(
+                                            colorScheme,
+                                            emphasized = softwareFallbackActive
+                                        )
+                                        softwareFallbackActive -> colorScheme.tertiaryContainer
+                                        else -> colorScheme.primaryContainer
+                                    }
                                 )
-                            }
+                                .then(
+                                    if (isHorizonUi) {
+                                        Modifier.border(
+                                            1.dp,
+                                            horizonTranslucentBorderColor(
+                                                colorScheme,
+                                                isHighlighted = softwareFallbackActive
+                                            ),
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = if (softwareFallbackActive) "Software Render Mode" else "Hardware GPU",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp
+                                ),
+                                color = when {
+                                    isHorizonUi -> colorScheme.onSurface
+                                    softwareFallbackActive -> colorScheme.onTertiaryContainer
+                                    else -> colorScheme.onPrimaryContainer
+                                }
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) • ABI: ${Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                RenderFailsafeMonitor.setSimulatedTestMode(!simulatedTest)
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = if (isHorizonUi) {
+                                horizonGlassButtonColors(emphasized = simulatedTest)
+                            } else if (simulatedTest) {
+                                ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = colorScheme.primaryContainer,
+                                    contentColor = colorScheme.onPrimaryContainer
+                                )
+                            } else {
+                                ButtonDefaults.outlinedButtonColors(
+                                    contentColor = colorScheme.primary
+                                )
+                            },
+                            border = if (isHorizonUi) {
+                                horizonGlassButtonBorder(emphasized = simulatedTest)
+                            } else {
+                                BorderStroke(
+                                    width = 1.dp,
+                                    color = if (simulatedTest) colorScheme.primary else colorScheme.outline
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("crash_assistant_test_trigger")
+                        ) {
+                            Text(
+                                text = if (simulatedTest) "Stop Failsafe Test" else "Simulate Render Error",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp
+                                )
+                            )
                         }
                     }
                 }
 
+                Spacer(modifier = Modifier.height(14.dp))
+                AndroidSettingsCategoryHeader(
+                    title = if (crashHistory.isEmpty()) "Diagnostics Status" else "Recorded Crash & Render Logs"
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+
                 if (crashHistory.isEmpty()) {
+                    val emptyCardShape = RoundedCornerShape(24.dp)
+                    val emptyCardModifier = if (isHorizonUi) {
+                        Modifier
+                            .fillMaxWidth()
+                            .horizonGlassSurface(shape = emptyCardShape)
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(emptyCardShape)
+                            .background(settingsCardSurfaceColor())
+                            .border(
+                                width = 1.dp,
+                                color = colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                shape = emptyCardShape
+                            )
+                    }
+
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(28.dp)
+                            .padding(bottom = 24.dp)
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = emptyCardModifier.padding(horizontal = 24.dp, vertical = 28.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = "No crashes",
-                                tint = colorScheme.primary,
-                                modifier = Modifier.size(56.dp)
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                                    .background(colorScheme.primaryContainer)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CheckCircle,
+                                    contentDescription = "No crashes",
+                                    tint = colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(34.dp)
+                                )
+                            }
                             Text(
                                 text = "No crashes recorded",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = colorScheme.onBackground
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = colorScheme.onSurface
                             )
                             Text(
                                 text = "Every UI render failure, graphics driver fault, or unexpected crash is automatically logged here with date, time, and device details so you can easily inspect or share it.",
@@ -285,7 +436,7 @@ fun CrashAssistantScreen(
                     }
                 } else {
                     LazyColumn(
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier
                             .fillMaxSize()
@@ -294,6 +445,7 @@ fun CrashAssistantScreen(
                         items(crashHistory, key = { it.id }) { entry ->
                             CrashLogCard(
                                 entry = entry,
+                                isHorizonUi = isHorizonUi,
                                 onCopy = { RenderFailsafeMonitor.copyCrashEntryToClipboard(context, entry) },
                                 onShare = { RenderFailsafeMonitor.shareCrashEntry(context, entry) }
                             )
@@ -308,185 +460,252 @@ fun CrashAssistantScreen(
 @Composable
 private fun CrashLogCard(
     entry: CrashLogEntry,
+    isHorizonUi: Boolean,
     onCopy: () -> Unit,
     onShare: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     val colorScheme = MaterialTheme.colorScheme
+
     val badgeBg = when {
         entry.wasFatalCrash -> colorScheme.errorContainer
-        else -> FailsafePurpleDark
+        entry.isDriverIssue -> colorScheme.tertiaryContainer
+        else -> colorScheme.primaryContainer
     }
     val badgeFg = when {
         entry.wasFatalCrash -> colorScheme.onErrorContainer
-        else -> FailsafePurpleBorder
+        entry.isDriverIssue -> colorScheme.onTertiaryContainer
+        else -> colorScheme.onPrimaryContainer
     }
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = colorScheme.surface),
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier
+    val cardShape = RoundedCornerShape(24.dp)
+    val cardModifier = if (isHorizonUi) {
+        Modifier
             .fillMaxWidth()
+            .horizonGlassSurface(
+                shape = cardShape,
+                isHighlighted = entry.wasFatalCrash
+            )
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(settingsCardSurfaceColor())
             .border(
                 width = 1.dp,
-                color = if (entry.wasFatalCrash) colorScheme.error.copy(alpha = 0.45f)
-                else FailsafePurplePrimary.copy(alpha = 0.4f),
-                shape = RoundedCornerShape(20.dp)
+                color = if (entry.wasFatalCrash) colorScheme.error.copy(alpha = 0.50f)
+                else colorScheme.outlineVariant.copy(alpha = 0.45f),
+                shape = cardShape
             )
+    }
+
+    val logContainerBg = if (isHorizonUi) {
+        horizonTranslucentInnerColor(colorScheme)
+    } else {
+        settingsInnerSurfaceColor()
+    }
+    val logContainerBorder = if (isHorizonUi) {
+        horizonTranslucentBorderColor(colorScheme)
+    } else {
+        colorScheme.outlineVariant.copy(alpha = 0.4f)
+    }
+
+    Column(
+        modifier = cardModifier
             .clickable { expanded = !expanded }
+            .padding(16.dp)
             .testTag("crash_log_card_${entry.id}")
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(badgeBg)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(badgeBg)
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = if (entry.wasFatalCrash) "CRASH" else if (entry.isDriverIssue) "DRIVER FAULT" else "UI FAILSAFE",
-                            color = badgeFg,
+                    Text(
+                        text = when {
+                            entry.wasFatalCrash -> "CRASH"
+                            entry.isDriverIssue -> "DRIVER FAULT"
+                            else -> "UI FAILSAFE"
+                        },
+                        color = badgeFg,
+                        style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 10.sp
                         )
-                    }
-                    Text(
-                        text = entry.component,
+                    )
+                }
+                Text(
+                    text = entry.component,
+                    style = MaterialTheme.typography.titleSmall.copy(
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Icon(
-                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = if (expanded) "Collapse" else "Expand",
-                    tint = colorScheme.onSurfaceVariant
+                        fontSize = 14.sp
+                    ),
+                    color = colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = entry.reason,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = colorScheme.onSurface.copy(alpha = 0.9f)
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                tint = colorScheme.onSurfaceVariant
             )
+        }
 
-            Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-            // Date & Time + Device metadata rows
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Schedule,
-                    contentDescription = "Date & Time",
-                    tint = colorScheme.primary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = entry.reason,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp
+            ),
+            color = colorScheme.onSurface
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.Schedule,
+                contentDescription = "Date & Time",
+                tint = colorScheme.primary,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = entry.dateTime,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                color = colorScheme.onSurfaceVariant
+            )
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.PhoneAndroid,
+                contentDescription = "Device",
+                tint = colorScheme.secondary,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "${entry.deviceName} • ${entry.androidVersion}",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                color = colorScheme.onSurfaceVariant
+            )
+        }
+
+        AnimatedVisibility(visible = expanded) {
+            Column(modifier = Modifier.padding(top = 12.dp)) {
                 Text(
-                    text = entry.dateTime,
-                    fontSize = 11.sp,
+                    text = "Hardware: ${entry.hardwareInfo}",
+                    style = MaterialTheme.typography.labelMedium,
                     color = colorScheme.onSurfaceVariant
                 )
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.PhoneAndroid,
-                    contentDescription = "Device",
-                    tint = colorScheme.secondary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "${entry.deviceName} • ${entry.androidVersion}",
-                    fontSize = 11.sp,
-                    color = colorScheme.onSurfaceVariant
-                )
-            }
-
-            AnimatedVisibility(visible = expanded) {
-                Column(modifier = Modifier.padding(top = 10.dp)) {
-                    Text(
-                        text = "Hardware: ${entry.hardwareInfo}",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = colorScheme.onSurfaceVariant
-                    )
-                    if (entry.technicalLog.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.Black.copy(alpha = 0.14f))
-                                .padding(10.dp)
-                        ) {
-                            Text(
-                                text = entry.technicalLog,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 10.sp,
-                                lineHeight = 14.sp,
-                                color = colorScheme.onSurface.copy(alpha = 0.85f)
-                            )
-                        }
+                if (entry.technicalLog.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(logContainerBg)
+                            .border(1.dp, logContainerBorder, RoundedCornerShape(14.dp))
+                            .padding(12.dp)
+                    ) {
+                        Text(
+                            text = entry.technicalLog,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp,
+                            color = colorScheme.onSurface
+                        )
                     }
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            OutlinedButton(
+                onClick = onCopy,
+                shape = RoundedCornerShape(14.dp),
+                colors = if (isHorizonUi) {
+                    horizonGlassButtonColors(emphasized = false)
+                } else {
+                    ButtonDefaults.outlinedButtonColors(contentColor = colorScheme.primary)
+                },
+                border = if (isHorizonUi) {
+                    horizonGlassButtonBorder(emphasized = false)
+                } else {
+                    BorderStroke(1.dp, colorScheme.outline)
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
             ) {
-                OutlinedButton(
-                    onClick = onCopy,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ContentCopy,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Copy Log", fontSize = 12.sp)
-                }
+                Icon(
+                    imageVector = Icons.Default.ContentCopy,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Copy Log",
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp)
+                )
+            }
 
-                Button(
-                    onClick = onShare,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = FailsafePurplePrimary,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Share,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp)
+            Button(
+                onClick = onShare,
+                shape = RoundedCornerShape(14.dp),
+                colors = if (isHorizonUi) {
+                    horizonGlassButtonColors(emphasized = true)
+                } else {
+                    ButtonDefaults.buttonColors(
+                        containerColor = colorScheme.primary,
+                        contentColor = colorScheme.onPrimary
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Share", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
+                },
+                border = if (isHorizonUi) {
+                    horizonGlassButtonBorder(emphasized = true)
+                } else {
+                    null
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Share,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Share",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
             }
         }
     }

@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,12 +22,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.TaskAlt
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -49,6 +46,11 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.TaskItem
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonGlassButton
+import com.example.ui.theme.horizonGlassSurface
+import com.example.ui.theme.horizonTranslucentBorderColor
+import com.example.ui.theme.horizonTranslucentInnerColor
 
 @Composable
 fun TasksWidget(
@@ -58,19 +60,28 @@ fun TasksWidget(
     onDeleteTask: (TaskItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isHorizonUi = LocalHorizonUiEnabled.current
     var newTaskText by remember { mutableStateOf("") }
     var isAdding by remember { mutableStateOf(false) }
 
+    val scheme = MaterialTheme.colorScheme
     val pendingCount = tasks.count { !it.isCompleted }
+    val cardShape = RoundedCornerShape(26.dp)
 
-    Card(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("productivity_tasks_widget"),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-        ),
-        shape = RoundedCornerShape(26.dp)
+            .then(
+                if (isHorizonUi) {
+                    Modifier.horizonGlassSurface(shape = cardShape)
+                } else {
+                    Modifier
+                        .clip(cardShape)
+                        .background(scheme.surfaceVariant.copy(alpha = 0.62f))
+                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.30f), cardShape)
+                }
+            )
+            .testTag("productivity_tasks_widget")
     ) {
         Column(
             modifier = Modifier
@@ -126,12 +137,16 @@ fun TasksWidget(
 
                 IconButton(
                     onClick = { isAdding = !isAdding },
-                    modifier = Modifier.size(32.dp).testTag("add_task_toggle_button")
+                    modifier = Modifier
+                        .size(34.dp)
+                        .then(if (isHorizonUi) Modifier.horizonGlassButton(CircleShape, emphasized = false) else Modifier)
+                        .testTag("add_task_toggle_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Add Task",
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = if (isHorizonUi) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -175,13 +190,26 @@ fun TasksWidget(
                 )
             } else {
                 tasks.take(4).forEach { task ->
+                    val rowShape = RoundedCornerShape(12.dp)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
+                            .clip(rowShape)
+                            .background(
+                                if (isHorizonUi) horizonTranslucentInnerColor(scheme)
+                                else scheme.surface.copy(alpha = 0.52f)
+                            )
+                            .then(
+                                if (isHorizonUi) {
+                                    Modifier.border(
+                                        1.dp,
+                                        horizonTranslucentBorderColor(scheme, false).copy(alpha = 0.35f),
+                                        rowShape
+                                    )
+                                } else Modifier
+                            )
                             .clickable { onToggleTask(task) }
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                             .testTag("task_item_${task.id}")

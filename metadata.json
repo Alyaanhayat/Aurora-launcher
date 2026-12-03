@@ -1,6 +1,6 @@
 {
-  "name": "Aurora Launcher",
-  "description": "Fluid Material You Android launcher with customizable icon packs, minimalist dark mode, multiple app drawer layouts, deep productivity widgets, and smart search.",
+  "name": "Aurora Beta 4",
+  "description": "Fluid Material You & Horizon UI Android launcher with live wallpapers, customizable icon packs, multiple app drawer layouts, productivity shelf, and smart search.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dashboard
@@ -30,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
@@ -46,6 +49,10 @@ import com.example.ui.components.PurpleFailsafeCard
 import com.example.ui.components.PurpleFailsafeDetailsDialog
 import com.example.ui.components.RenderErrorBoundary
 import com.example.ui.components.RenderFailsafeMonitor
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonFrostedBackdropBrush
+import com.example.ui.theme.horizonGlassBorderBrush
+import com.example.ui.theme.horizonGlassButton
 import com.example.ui.theme.isLauncherDarkTheme
 import com.example.ui.widgets.AtAGlanceWidget
 import com.example.ui.widgets.HabitTrackerWidget
@@ -75,13 +82,14 @@ fun WidgetShelfScreen(
     val context = LocalContext.current
     val isDark = isLauncherDarkTheme(preferences.themeMode)
     val isAmoled = preferences.themeMode == ThemeMode.AMOLED_BLACK
+    val isHorizonUi = LocalHorizonUiEnabled.current
     val renderFaults by RenderFailsafeMonitor.faults.collectAsState()
     val softwareFallbackActive by RenderFailsafeMonitor.softwareFallbackActive.collectAsState()
     val simulatedTestMode by RenderFailsafeMonitor.simulatedTestMode.collectAsState()
     var showFailsafeDialog by remember { mutableStateOf(false) }
 
     val shelfShape: Shape = if (isTabletSidePane) {
-        RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp)
+        RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp, topEnd = 28.dp, bottomEnd = 28.dp)
     } else {
         RectangleShape
     }
@@ -100,12 +108,16 @@ fun WidgetShelfScreen(
     }
     val bottomTint = colorScheme.background
 
-    val shelfBrush = Brush.verticalGradient(
-        colors = listOf(
-            topTint.copy(alpha = scrimAlpha),
-            bottomTint.copy(alpha = (scrimAlpha + 0.08f).coerceAtMost(0.95f))
+    val shelfBrush = if (isHorizonUi) {
+        horizonFrostedBackdropBrush(colorScheme, isSidePane = isTabletSidePane)
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                topTint.copy(alpha = scrimAlpha),
+                bottomTint.copy(alpha = (scrimAlpha + 0.08f).coerceAtMost(0.95f))
+            )
         )
-    )
+    }
 
     Box(
         modifier = modifier
@@ -113,26 +125,31 @@ fun WidgetShelfScreen(
             .clip(shelfShape)
             .background(shelfBrush)
             .then(
-                if (isTabletSidePane) {
-                    Modifier.border(
+                when {
+                    isHorizonUi && isTabletSidePane -> Modifier.border(
+                        width = 1.dp,
+                        brush = horizonGlassBorderBrush(colorScheme, isHighlighted = false),
+                        shape = shelfShape
+                    )
+                    isTabletSidePane -> Modifier.border(
                         width = 1.dp,
                         color = colorScheme.outline.copy(alpha = 0.28f),
                         shape = shelfShape
                     )
-                } else {
-                    Modifier
+                    else -> Modifier
                 }
             )
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (!isTabletSidePane) Modifier.navigationBarsPadding() else Modifier)
                 .testTag("productivity_widget_shelf"),
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
                 top = 8.dp,
-                bottom = if (isTabletSidePane) 28.dp else 100.dp
+                bottom = 28.dp
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -163,13 +180,21 @@ fun WidgetShelfScreen(
                     IconButton(
                         onClick = onOpenSettings,
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(40.dp)
+                            .then(
+                                if (isHorizonUi) {
+                                    Modifier.horizonGlassButton(shape = CircleShape, emphasized = false)
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .testTag("shelf_settings_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.Settings,
                             contentDescription = "Settings",
-                            tint = colorScheme.onSurfaceVariant
+                            tint = if (isHorizonUi) colorScheme.onSurface else colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }

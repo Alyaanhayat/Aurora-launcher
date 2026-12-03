@@ -7,6 +7,11 @@ enum class ThemeMode(val label: String) {
     CLEAN_LIGHT("Clean Light")
 }
 
+enum class UiAppearance(val label: String, val subtitle: String) {
+    AURORA_UI("Aurora UI", "Classic Aurora Material 3 solid surfaces"),
+    HORIZON_UI("Horizon", "Flat translucent glass buttons, dock, shelf & search")
+}
+
 enum class DeviceMode(val label: String, val description: String) {
     AUTO("Auto", "Automatically switches between Phone and Tablet layout by screen width"),
     PHONE("Phone", "Handheld compact layout with full-screen app drawer"),
@@ -41,7 +46,7 @@ enum class IconShape(val label: String) {
 }
 
 enum class IconPackStyle(val label: String, val description: String) {
-    MATERIAL_YOU_THEMED("Material You Themed", "Monochrome glyphs tinted with active dynamic palette"),
+    MATERIAL_YOU_THEMED("Aurora Icons", "Default minimalist monochrome glyphs tinted with active palette"),
     MINIMAL_OUTLINE("Minimalist Outline", "Clean thin outlines, distraction-free"),
     VIBRANT_MATERIAL("Vibrant Material 3", "Vivid modern shapes with rich elevation"),
     CLASSIC_ROUND("Classic Round", "Smooth circular icons"),
@@ -96,6 +101,7 @@ enum class HomeScreenWidget(val id: String, val title: String, val subtitle: Str
 
 data class LauncherPreferences(
     val themeMode: ThemeMode = ThemeMode.MINIMAL_DARK,
+    val uiAppearance: UiAppearance = UiAppearance.AURORA_UI,
     val colorPaletteSeed: ColorPaletteSeed = ColorPaletteSeed.LAVENDER,
     val deviceMode: DeviceMode = DeviceMode.AUTO,
     val iconShape: IconShape = IconShape.SQUIRCLE,

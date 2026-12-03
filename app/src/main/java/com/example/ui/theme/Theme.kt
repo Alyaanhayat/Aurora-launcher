@@ -15,6 +15,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.example.model.ColorPaletteSeed
 import com.example.model.ThemeMode
+import com.example.model.UiAppearance
 
 @Composable
 fun isLauncherDarkTheme(themeMode: ThemeMode): Boolean {
@@ -117,7 +119,10 @@ fun rememberWallpaperAccentColors(wallpaperThemeIndex: Int): Triple<Color, Color
         1 -> Triple(Color(0xFF2563EB), Color(0xFF0284C7), Color(0xFF6366F1)) // Cosmic Sky
         2 -> Triple(Color(0xFF7C3AED), Color(0xFF9333EA), Color(0xFFD946EF)) // Velvet Lavender
         3 -> Triple(Color(0xFF059669), Color(0xFF0D9488), Color(0xFF10B981)) // Emerald Mist
-        else -> Triple(Color(0xFF475569), Color(0xFF64748B), Color(0xFF334155)) // Minimal Pure
+        4 -> Triple(Color(0xFF475569), Color(0xFF64748B), Color(0xFF334155)) // Minimal Pure
+        5 -> Triple(Color(0xFF22D3EE), Color(0xFFA855F7), Color(0xFF34D399)) // Live Aurora
+        6 -> Triple(Color(0xFF38BDF8), Color(0xFF818CF8), Color(0xFFBAE6FD)) // Live Horizon Waves
+        else -> Triple(Color(0xFFF472B6), Color(0xFF60A5FA), Color(0xFFC084FC)) // Live Stardust
     }
 }
 
@@ -281,6 +286,7 @@ fun buildCustomColorScheme(
 @Composable
 fun AuraLauncherTheme(
     themeMode: ThemeMode = ThemeMode.MINIMAL_DARK,
+    uiAppearance: UiAppearance = UiAppearance.AURORA_UI,
     paletteSeed: ColorPaletteSeed = ColorPaletteSeed.LAVENDER,
     wallpaperThemeIndex: Int = 0,
     dynamicWallpaperColors: Boolean = true,
@@ -288,6 +294,7 @@ fun AuraLauncherTheme(
 ) {
     val isDark = isLauncherDarkTheme(themeMode)
     val isAmoled = themeMode == ThemeMode.AMOLED_BLACK
+    val isHorizonUi = uiAppearance == UiAppearance.HORIZON_UI
 
     val context = LocalContext.current
     val view = LocalView.current
@@ -327,9 +334,11 @@ fun AuraLauncherTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    CompositionLocalProvider(LocalHorizonUiEnabled provides isHorizonUi) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content
+        )
+    }
 }

@@ -2,6 +2,7 @@ package com.example.ui.widgets
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,8 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +33,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.HabitItem
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonGlassSurface
+import com.example.ui.theme.horizonTranslucentBorderColor
+import com.example.ui.theme.horizonTranslucentInnerColor
 
 @Composable
 fun HabitTrackerWidget(
@@ -41,14 +44,23 @@ fun HabitTrackerWidget(
     onToggleHabit: (HabitItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    val isHorizonUi = LocalHorizonUiEnabled.current
+    val scheme = MaterialTheme.colorScheme
+    val cardShape = RoundedCornerShape(26.dp)
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("productivity_habits_widget"),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-        ),
-        shape = RoundedCornerShape(26.dp)
+            .then(
+                if (isHorizonUi) {
+                    Modifier.horizonGlassSurface(shape = cardShape)
+                } else {
+                    Modifier
+                        .clip(cardShape)
+                        .background(scheme.surfaceVariant.copy(alpha = 0.62f))
+                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.30f), cardShape)
+                }
+            )
+            .testTag("productivity_habits_widget")
     ) {
         Column(
             modifier = Modifier
@@ -106,10 +118,16 @@ fun HabitTrackerWidget(
 
             // Habit rows
             habits.take(4).forEach { habit ->
+                val uncheckedCircle = if (isHorizonUi) {
+                    horizonTranslucentInnerColor(scheme)
+                } else {
+                    scheme.surface
+                }
                 val circleColor by animateColorAsState(
-                    targetValue = if (habit.isCompletedToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                    targetValue = if (habit.isCompletedToday) scheme.primary else uncheckedCircle,
                     label = "habit_color"
                 )
+                val rowShape = RoundedCornerShape(12.dp)
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -117,8 +135,20 @@ fun HabitTrackerWidget(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 4.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
+                        .clip(rowShape)
+                        .background(
+                            if (isHorizonUi) horizonTranslucentInnerColor(scheme)
+                            else scheme.surface.copy(alpha = 0.52f)
+                        )
+                        .then(
+                            if (isHorizonUi) {
+                                Modifier.border(
+                                    1.dp,
+                                    horizonTranslucentBorderColor(scheme, false).copy(alpha = 0.35f),
+                                    rowShape
+                                )
+                            } else Modifier
+                        )
                         .clickable { onToggleHabit(habit) }
                         .padding(horizontal = 12.dp, vertical = 9.dp)
                         .testTag("habit_item_${habit.id}")

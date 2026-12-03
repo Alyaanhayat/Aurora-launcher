@@ -72,6 +72,9 @@ import com.example.model.IconShape
 import com.example.model.IconSize
 import com.example.model.TabletFolderBackdrop
 import com.example.model.TabletFolderSize
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonGlassSurface
+import com.example.ui.theme.horizonGlassChipColors
 
 @Immutable
 data class TabletFolderBackdropStyle(
@@ -210,16 +213,24 @@ fun AppFolderView(
             .padding(vertical = 2.dp)
             .testTag("app_folder_${folder.id}")
     ) {
+        val isHorizonUi = LocalHorizonUiEnabled.current
         Box(modifier = Modifier.size(folderTileSizeDp)) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(folderTileSizeDp)
-                    .shadow(elevation = 3.dp, shape = shape)
-                    .clip(shape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f))
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.24f), shape)
-                    .padding((folderTileSizeDp * 0.1f).coerceIn(5.dp, 10.dp))
+                modifier = if (isHorizonUi) {
+                    Modifier
+                        .size(folderTileSizeDp)
+                        .horizonGlassSurface(shape = shape, alphaScale = 1.05f)
+                        .padding((folderTileSizeDp * 0.1f).coerceIn(5.dp, 10.dp))
+                } else {
+                    Modifier
+                        .size(folderTileSizeDp)
+                        .shadow(elevation = 3.dp, shape = shape)
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f))
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.24f), shape)
+                        .padding((folderTileSizeDp * 0.1f).coerceIn(5.dp, 10.dp))
+                }
             ) {
                 if (appsInFolder.isEmpty()) {
                     Icon(
@@ -456,6 +467,7 @@ fun FolderExpandedDialog(
                                 FilterChip(
                                     selected = tabletFolderSize == sizeOption,
                                     onClick = { onChangeTabletFolderSize(sizeOption) },
+                                    colors = horizonGlassChipColors(),
                                     label = { Text(sizeOption.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
                                     modifier = Modifier.testTag("dialog_folder_size_${sizeOption.name}")
                                 )
@@ -466,6 +478,7 @@ fun FolderExpandedDialog(
                             FilterChip(
                                 selected = isPinnedToHome,
                                 onClick = onTogglePinToHome,
+                                colors = horizonGlassChipColors(),
                                 leadingIcon = {
                                     Icon(
                                         imageVector = if (isPinnedToHome) Icons.Default.Home else Icons.Default.PushPin,

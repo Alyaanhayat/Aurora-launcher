@@ -6,6 +6,7 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,15 +18,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.WbSunny
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,6 +42,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonGlassSurface
+import com.example.ui.theme.horizonTranslucentBorderColor
+import com.example.ui.theme.horizonTranslucentInnerColor
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -55,6 +57,7 @@ fun AtAGlanceWidget(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val isHorizonUi = LocalHorizonUiEnabled.current
     var currentTime by remember { mutableStateOf(SimpleDateFormat("h:mm", Locale.getDefault()).format(Date())) }
     var currentAmPm by remember { mutableStateOf(SimpleDateFormat("a", Locale.getDefault()).format(Date())) }
     var currentDate by remember { mutableStateOf(SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(Date())) }
@@ -101,16 +104,23 @@ fun AtAGlanceWidget(
         return
     }
 
-    Card(
+    val scheme = MaterialTheme.colorScheme
+    val cardShape = RoundedCornerShape(28.dp)
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
+            .then(
+                if (isHorizonUi) {
+                    Modifier.horizonGlassSurface(shape = cardShape)
+                } else {
+                    Modifier
+                        .clip(cardShape)
+                        .background(scheme.surface.copy(alpha = 0.82f))
+                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.30f), cardShape)
+                }
+            )
             .clickable(onClick = onClockClick)
-            .testTag("at_a_glance_widget"),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
-        ),
-        shape = RoundedCornerShape(28.dp)
+            .testTag("at_a_glance_widget")
     ) {
         Column(
             modifier = Modifier
@@ -145,24 +155,37 @@ fun AtAGlanceWidget(
                 }
 
                 // Battery pill
+                val pillShape = RoundedCornerShape(14.dp)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+                        .clip(pillShape)
+                        .background(
+                            if (isHorizonUi) horizonTranslucentInnerColor(scheme)
+                            else scheme.primaryContainer.copy(alpha = 0.65f)
+                        )
+                        .then(
+                            if (isHorizonUi) {
+                                Modifier.border(
+                                    1.dp,
+                                    horizonTranslucentBorderColor(scheme, false).copy(alpha = 0.45f),
+                                    pillShape
+                                )
+                            } else Modifier
+                        )
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
                     Icon(
                         imageVector = if (isCharging) Icons.Default.BatteryChargingFull else Icons.Default.BatteryFull,
                         contentDescription = "Battery",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        tint = if (isHorizonUi) scheme.primary else scheme.onPrimaryContainer,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "$batteryPct%",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = if (isHorizonUi) scheme.onSurface else scheme.onPrimaryContainer
                     )
                 }
             }
@@ -190,11 +213,24 @@ fun AtAGlanceWidget(
                     )
                 }
 
+                val weatherShape = RoundedCornerShape(12.dp)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f))
+                        .clip(weatherShape)
+                        .background(
+                            if (isHorizonUi) horizonTranslucentInnerColor(scheme)
+                            else scheme.secondaryContainer.copy(alpha = 0.45f)
+                        )
+                        .then(
+                            if (isHorizonUi) {
+                                Modifier.border(
+                                    1.dp,
+                                    horizonTranslucentBorderColor(scheme, false).copy(alpha = 0.45f),
+                                    weatherShape
+                                )
+                            } else Modifier
+                        )
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Icon(

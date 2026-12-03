@@ -28,6 +28,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
@@ -36,6 +38,11 @@ import com.example.model.AppItem
 import com.example.model.IconPackStyle
 import com.example.model.IconShape
 import com.example.model.IconSize
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonFrostedButtonBrush
+import com.example.ui.theme.horizonFrostedSurfaceBrush
+import com.example.ui.theme.horizonGlassBorderBrush
+import com.example.ui.theme.horizonGlassButton
 
 @Composable
 fun DockBar(
@@ -60,26 +67,56 @@ fun DockBar(
     onSearchClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isHorizonUi = LocalHorizonUiEnabled.current
+    val colorScheme = MaterialTheme.colorScheme
+
     val borderColor by animateColorAsState(
         targetValue = if (isDockHovered) {
-            MaterialTheme.colorScheme.primary
+            colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+            colorScheme.outline.copy(alpha = 0.28f)
         },
         label = "dock_border_color"
     )
     val borderWidth by animateDpAsState(
-        targetValue = if (isDockHovered) 2.5.dp else 1.dp,
+        targetValue = if (isDockHovered) 2.dp else 1.dp,
         label = "dock_border_width"
     )
     val bgColor by animateColorAsState(
         targetValue = if (isDockHovered) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            colorScheme.primaryContainer.copy(alpha = 0.35f)
         } else {
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+            colorScheme.surface.copy(alpha = 0.9f)
         },
         label = "dock_bg_color"
     )
+
+    val dockShape = RoundedCornerShape(32.dp)
+    val dockContainerModifier = if (isHorizonUi) {
+        val glassBrush = if (isDockHovered) {
+            horizonFrostedButtonBrush(colorScheme, emphasized = true)
+        } else {
+            horizonFrostedSurfaceBrush(colorScheme, alphaScale = 1.08f)
+        }
+        Modifier
+            .clip(dockShape)
+            .background(glassBrush)
+            .border(
+                width = borderWidth,
+                brush = horizonGlassBorderBrush(colorScheme, isHighlighted = isDockHovered),
+                shape = dockShape
+            )
+    } else {
+        Modifier
+            .shadow(elevation = 8.dp, shape = dockShape)
+            .clip(dockShape)
+            .background(bgColor)
+            .border(
+                width = borderWidth,
+                color = borderColor,
+                shape = dockShape
+            )
+    }
 
     Box(
         modifier = modifier
@@ -93,14 +130,7 @@ fun DockBar(
                 .onGloballyPositioned { coords ->
                     onDockBoundsChanged(coords.boundsInRoot())
                 }
-                .shadow(elevation = 8.dp, shape = RoundedCornerShape(32.dp))
-                .clip(RoundedCornerShape(32.dp))
-                .background(bgColor)
-                .border(
-                    width = borderWidth,
-                    color = borderColor,
-                    shape = RoundedCornerShape(32.dp)
-                )
+                .then(dockContainerModifier)
                 .padding(horizontal = 14.dp, vertical = 10.dp)
                 .testTag("dock_bar_container"),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -147,18 +177,25 @@ fun DockBar(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(50.dp)
-                        .clip(CircleShape)
-                        .border(
-                            width = 1.5.dp,
-                            color = if (isDockHovered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                            shape = CircleShape
+                        .then(
+                            if (isHorizonUi) {
+                                Modifier.horizonGlassButton(shape = CircleShape, emphasized = isDockHovered)
+                            } else {
+                                Modifier
+                                    .clip(CircleShape)
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = if (isDockHovered) colorScheme.primary else colorScheme.outline.copy(alpha = 0.5f),
+                                        shape = CircleShape
+                                    )
+                                    .background(colorScheme.primaryContainer.copy(alpha = if (isDockHovered) 0.45f else 0.15f))
+                            }
                         )
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDockHovered) 0.45f else 0.15f))
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Drop into Dock",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = if (isHorizonUi) colorScheme.onSurface else colorScheme.primary,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -170,15 +207,22 @@ fun DockBar(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(50.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .then(
+                            if (isHorizonUi) {
+                                Modifier.horizonGlassButton(shape = CircleShape, emphasized = true)
+                            } else {
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(colorScheme.primaryContainer)
+                            }
+                        )
                         .clickable { onSearchClick() }
                         .testTag("dock_search_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Search,
                         contentDescription = "Search",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        tint = if (isHorizonUi) colorScheme.onSurface else colorScheme.onPrimaryContainer,
                         modifier = Modifier.size(24.dp)
                     )
                 }

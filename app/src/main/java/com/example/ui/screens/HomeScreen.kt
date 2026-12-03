@@ -99,6 +99,7 @@ import com.example.ui.components.DockBar
 import com.example.ui.components.EmptyGridCellActionSheet
 import com.example.ui.components.FolderExpandedDialog
 import com.example.ui.components.HomeScreenMenuSheet
+import com.example.ui.components.LiveWallpaperCanvas
 import com.example.ui.components.PlacedAppWidgetCard
 import com.example.ui.components.PlacedHomeFolderCard
 import com.example.ui.components.PurpleCheckerboardBackdrop
@@ -108,11 +109,16 @@ import com.example.ui.components.RenderFailsafeMonitor
 import com.example.ui.components.WidgetManageDialog
 import com.example.ui.components.failsafeDrawBoundary
 import com.example.ui.components.getIconShape
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonGlassButtonBorder
+import com.example.ui.theme.horizonGlassButtonColors
+import com.example.ui.theme.horizonGlassSurface
 import com.example.ui.theme.isLauncherDarkTheme
 import com.example.ui.widgets.AtAGlanceWidget
 import com.example.ui.widgets.NotesWidget
 import com.example.ui.widgets.TasksWidget
 import com.example.util.SystemAppWidgetHelper
+import com.example.util.WallpaperHelper
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -241,6 +247,7 @@ fun HomeScreen(
         }
 
     val isDark = isLauncherDarkTheme(preferences.themeMode)
+    val isHorizonUi = LocalHorizonUiEnabled.current
     val view = LocalView.current
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -310,11 +317,12 @@ fun HomeScreen(
     }
 
     val useSystemWallpaper = preferences.wallpaperThemeIndex == 0 && !wallpaperFault
+    val isLiveWallpaperPreset = WallpaperHelper.isLivePreset(preferences.wallpaperThemeIndex)
 
-    // Wallpaper background gradient when a gradient preset (1..4) is chosen; null = Android system wallpaper
+    // Wallpaper background gradient when a static gradient preset (1..4) is chosen; null = Android system or Live Wallpaper
     val wallpaperBrush = remember(preferences.wallpaperThemeIndex, preferences.themeMode, isDark) {
         when {
-            preferences.wallpaperThemeIndex == 0 -> null
+            preferences.wallpaperThemeIndex == 0 || WallpaperHelper.isLivePreset(preferences.wallpaperThemeIndex) -> null
             preferences.themeMode == ThemeMode.AMOLED_BLACK -> Brush.verticalGradient(
                 listOf(Color(0xFF000000), Color(0xFF000000))
             )
@@ -598,7 +606,16 @@ fun HomeScreen(
             .failsafeDrawBoundary("Home Screen")
             .testTag("home_screen_root")
     ) {
-        if (wallpaperFault && preferences.wallpaperThemeIndex == 0) {
+        if (isLiveWallpaperPreset) {
+            val pagerParallax = ((pagerState.currentPage + pagerState.currentPageOffsetFraction - homeStartPagerIndex) /
+                preferences.homePageCount.coerceAtLeast(1).toFloat()).coerceIn(-1f, 2f)
+            LiveWallpaperCanvas(
+                presetIndex = preferences.wallpaperThemeIndex,
+                isDark = isDark,
+                pagerParallax = pagerParallax,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else if (wallpaperFault && preferences.wallpaperThemeIndex == 0) {
             PurpleCheckerboardBackdrop(
                 tileSize = 24.dp,
                 modifier = Modifier.fillMaxSize()
@@ -622,10 +639,12 @@ fun HomeScreen(
                             resizingWidgetId = null
                             resizingFolderId = null
                         },
+                        colors = horizonGlassButtonColors(emphasized = true),
+                        border = horizonGlassButtonBorder(emphasized = true),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
-                            .height(32.dp)
+                            .height(34.dp)
                             .testTag("home_grid_done_editing_btn")
                     ) {
                         Icon(
@@ -641,14 +660,22 @@ fun HomeScreen(
 
             var showDefaultBanner by remember { mutableStateOf(true) }
             AnimatedVisibility(visible = !isDefaultLauncher && showDefaultBanner && dragSession == null) {
+                val bannerShape = RoundedCornerShape(16.dp)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f))
+                        .then(
+                            if (isHorizonUi) {
+                                Modifier.horizonGlassSurface(shape = bannerShape, isHighlighted = true)
+                            } else {
+                                Modifier
+                                    .clip(bannerShape)
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f))
+                            }
+                        )
                         .clickable { onSetDefaultLauncher() }
                         .padding(horizontal = 14.dp, vertical = 9.dp)
                         .testTag("home_set_default_banner")
@@ -660,14 +687,14 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.Default.Home,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = if (isHorizonUi) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = "Set Aurora as default home app",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = if (isHorizonUi) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                     IconButton(
@@ -677,7 +704,7 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Dismiss",
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                            tint = (if (isHorizonUi) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimaryContainer).copy(alpha = 0.7f),
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -1166,30 +1193,38 @@ fun HomeScreen(
                         }
                     }
 
-                    // Bottom Dock
-                    DockBar(
-                        dockedApps = dockedApps,
-                        iconPackStyle = preferences.iconPackStyle,
-                        iconSize = preferences.iconSize,
-                        iconShape = preferences.iconShape,
-                        showSearchButton = preferences.enableSmartSearch,
-                        draggedAppPackage = dragSession?.app?.packageName,
-                        isDraggingAnyApp = dragSession != null,
-                        isDockHovered = isOverDock,
-                        hoveredDockSlotIndex = hoveredDockSlotIndex,
-                        onDockBoundsChanged = { dockBounds = it },
-                        onDockSlotBoundsChanged = { idx, rect -> dockSlotBounds[idx] = rect },
-                        onAppClick = onAppClick,
-                        onAppLongClick = onAppLongClick,
-                        onAppTouchActiveChanged = { active -> isTouchingAppIcon = active },
-                        onAppDragStart = { app, index, localOffset, slotBounds ->
-                            startDrag(app, DragSource.DOCK, -1, index, localOffset, slotBounds)
-                        },
-                        onAppDragDelta = onDragDelta,
-                        onAppDragEnd = onDragEnd,
-                        onAppDragCancel = resetDrag,
-                        onSearchClick = onOpenSearch
-                    )
+                    // Bottom Dock (hidden when viewing Productivity Shelf page)
+                    val isViewingShelfPage = showShelfAsPagerPage &&
+                        pagerState.currentPage == shelfPagerIndex
+                    AnimatedVisibility(
+                        visible = !isViewingShelfPage || dragSession != null,
+                        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+                    ) {
+                        DockBar(
+                            dockedApps = dockedApps,
+                            iconPackStyle = preferences.iconPackStyle,
+                            iconSize = preferences.iconSize,
+                            iconShape = preferences.iconShape,
+                            showSearchButton = preferences.enableSmartSearch,
+                            draggedAppPackage = dragSession?.app?.packageName,
+                            isDraggingAnyApp = dragSession != null,
+                            isDockHovered = isOverDock,
+                            hoveredDockSlotIndex = hoveredDockSlotIndex,
+                            onDockBoundsChanged = { dockBounds = it },
+                            onDockSlotBoundsChanged = { idx, rect -> dockSlotBounds[idx] = rect },
+                            onAppClick = onAppClick,
+                            onAppLongClick = onAppLongClick,
+                            onAppTouchActiveChanged = { active -> isTouchingAppIcon = active },
+                            onAppDragStart = { app, index, localOffset, slotBounds ->
+                                startDrag(app, DragSource.DOCK, -1, index, localOffset, slotBounds)
+                            },
+                            onAppDragDelta = onDragDelta,
+                            onAppDragEnd = onDragEnd,
+                            onAppDragCancel = resetDrag,
+                            onSearchClick = onOpenSearch
+                        )
+                    }
                 }
             }
         }

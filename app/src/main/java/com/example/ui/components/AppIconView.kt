@@ -26,27 +26,45 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.AddToDrive
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shop
+import androidx.compose.material.icons.filled.SimCard
+import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Sms
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Translate
+import androidx.compose.material.icons.filled.VideoCall
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -88,6 +106,11 @@ import com.example.model.AppItem
 import com.example.model.IconPackStyle
 import com.example.model.IconShape
 import com.example.model.IconSize
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonGlassIconBorderColor
+import com.example.ui.theme.horizonGlassIconTileColor
+import com.example.ui.theme.horizonTranslucentInnerColor
+import com.example.ui.theme.horizonTranslucentSurfaceColor
 import com.example.util.AppIconBitmapCache
 
 val LocalImportedIconMap = staticCompositionLocalOf<Map<String, String>> { emptyMap() }
@@ -96,6 +119,7 @@ val LocalLauncherHapticEnabled = staticCompositionLocalOf { true }
 fun getGlyphForName(name: String): ImageVector {
     return when (name) {
         "phone" -> Icons.Default.Phone
+        "contacts" -> Icons.Default.Contacts
         "message" -> Icons.Default.Sms
         "browser" -> Icons.Default.Language
         "camera" -> Icons.Default.PhotoCamera
@@ -108,7 +132,24 @@ fun getGlyphForName(name: String): ImageVector {
         "mail" -> Icons.Default.Email
         "map" -> Icons.Default.Map
         "settings" -> Icons.Default.Settings
+        "drive" -> Icons.Default.AddToDrive
+        "youtube" -> Icons.Default.SmartDisplay
         "video" -> Icons.Default.PlayArrow
+        "safety" -> Icons.Default.HealthAndSafety
+        "sim" -> Icons.Default.SimCard
+        "tools" -> Icons.Default.Build
+        "store" -> Icons.Default.Shop
+        "wallet" -> Icons.Default.AccountBalanceWallet
+        "meet" -> Icons.Default.VideoCall
+        "docs" -> Icons.Default.Description
+        "weather" -> Icons.Default.WbSunny
+        "recorder" -> Icons.Default.Mic
+        "translate" -> Icons.Default.Translate
+        "home" -> Icons.Default.Home
+        "search" -> Icons.Default.Search
+        "download" -> Icons.Default.Download
+        "news" -> Icons.Default.Newspaper
+        "terminal" -> Icons.Default.Terminal
         "chat" -> Icons.Default.Chat
         "folder" -> Icons.Default.Folder
         "fitness" -> Icons.Default.FitnessCenter
@@ -401,6 +442,8 @@ fun AppIconGraphic(
     }
     val safeSystemBitmap = cachedSystemBitmap ?: systemState.first
     val systemFault = systemState.second
+    val isHorizonUi = LocalHorizonUiEnabled.current
+    val colorScheme = MaterialTheme.colorScheme
 
     if (style == IconPackStyle.IMPORTED_CUSTOM && importedPath != null) {
         if (importedBitmap != null) {
@@ -409,6 +452,15 @@ fun AppIconGraphic(
                 modifier = Modifier
                     .size(size)
                     .clip(shape)
+                    .then(
+                        if (isHorizonUi) {
+                            Modifier
+                                .alpha(0.88f)
+                                .border(1.dp, horizonGlassIconBorderColor(colorScheme), shape)
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 Image(
                     bitmap = importedBitmap,
@@ -442,14 +494,31 @@ fun AppIconGraphic(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(size)
-                    .shadow(elevation = 2.dp, shape = shape)
+                    .then(if (isHorizonUi) Modifier else Modifier.shadow(elevation = 2.dp, shape = shape))
                     .clip(shape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .background(
+                        if (isHorizonUi) {
+                            horizonTranslucentSurfaceColor(colorScheme, alphaScale = 0.96f, isHighlighted = true)
+                        } else {
+                            colorScheme.primaryContainer
+                        }
+                    )
+                    .then(
+                        if (isHorizonUi) {
+                            Modifier.border(
+                                1.dp,
+                                horizonGlassIconBorderColor(colorScheme, isHighlighted = true),
+                                shape
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 Icon(
                     imageVector = glyph,
                     contentDescription = app.label,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = if (isHorizonUi) colorScheme.onSurface else colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(size * 0.52f)
                 )
             }
@@ -461,13 +530,21 @@ fun AppIconGraphic(
                 modifier = Modifier
                     .size(size)
                     .clip(shape)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.25f))
-                    .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.85f), shape)
+                    .background(
+                        if (isHorizonUi) horizonTranslucentInnerColor(colorScheme)
+                        else colorScheme.surface.copy(alpha = 0.25f)
+                    )
+                    .border(
+                        width = if (isHorizonUi) 1.dp else 1.5.dp,
+                        color = if (isHorizonUi) horizonGlassIconBorderColor(colorScheme, isHighlighted = true)
+                        else colorScheme.primary.copy(alpha = 0.85f),
+                        shape = shape
+                    )
             ) {
                 Icon(
                     imageVector = glyph,
                     contentDescription = app.label,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = colorScheme.primary,
                     modifier = Modifier.size(size * 0.50f)
                 )
             }
@@ -479,28 +556,49 @@ fun AppIconGraphic(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(size)
-                        .shadow(elevation = 3.dp, shape = shape)
+                        .then(if (isHorizonUi) Modifier else Modifier.shadow(elevation = 3.dp, shape = shape))
                         .clip(shape)
-                        .background(Color(0xFFEAD3FA))
+                        .background(
+                            if (isHorizonUi) Color(0xFF000001).copy(alpha = 0.78f)
+                            else Color(0xFF000001)
+                        )
+                        .then(
+                            if (isHorizonUi) {
+                                Modifier.border(1.dp, horizonGlassIconBorderColor(colorScheme), shape)
+                            } else {
+                                Modifier
+                            }
+                        )
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_aurora_icon),
                         contentDescription = app.label,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(size * 0.90f)
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(size)
+                            .alpha(if (isHorizonUi) 0.88f else 1f)
                     )
                 }
             } else {
-                val gradient = Brush.linearGradient(
-                    listOf(fallbackColor, fallbackColor.copy(alpha = 0.78f))
-                )
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
+                val tileModifier = if (isHorizonUi) {
+                    Modifier
+                        .size(size)
+                        .clip(shape)
+                        .background(horizonGlassIconTileColor(colorScheme, fallbackColor))
+                        .border(1.dp, horizonGlassIconBorderColor(colorScheme), shape)
+                } else {
+                    val gradient = Brush.linearGradient(
+                        listOf(fallbackColor, fallbackColor.copy(alpha = 0.78f))
+                    )
+                    Modifier
                         .size(size)
                         .shadow(elevation = 3.dp, shape = shape)
                         .clip(shape)
                         .background(gradient)
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = tileModifier
                 ) {
                     if (safeSystemBitmap != null) {
                         Image(
@@ -526,25 +624,46 @@ fun AppIconGraphic(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(size)
-                        .shadow(elevation = 3.dp, shape = shape)
+                        .then(if (isHorizonUi) Modifier else Modifier.shadow(elevation = 3.dp, shape = shape))
                         .clip(shape)
-                        .background(Color(0xFFEAD3FA))
+                        .background(
+                            if (isHorizonUi) Color(0xFF000001).copy(alpha = 0.78f)
+                            else Color(0xFF000001)
+                        )
+                        .then(
+                            if (isHorizonUi) {
+                                Modifier.border(1.dp, horizonGlassIconBorderColor(colorScheme), shape)
+                            } else {
+                                Modifier
+                            }
+                        )
                 ) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_aurora_icon),
                         contentDescription = app.label,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(size * 0.90f)
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(size)
+                            .alpha(if (isHorizonUi) 0.88f else 1f)
                     )
                 }
             } else {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
+                val tileModifier = if (isHorizonUi) {
+                    Modifier
+                        .size(size)
+                        .clip(shape)
+                        .background(horizonGlassIconTileColor(colorScheme, fallbackColor))
+                        .border(1.dp, horizonGlassIconBorderColor(colorScheme), shape)
+                } else {
+                    Modifier
                         .size(size)
                         .shadow(elevation = 3.dp, shape = shape)
                         .clip(shape)
                         .background(fallbackColor)
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = tileModifier
                 ) {
                     if (safeSystemBitmap != null) {
                         Image(

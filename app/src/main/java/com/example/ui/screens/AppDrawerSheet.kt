@@ -16,6 +16,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -55,8 +56,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.TextFields
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -80,6 +79,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -103,6 +103,10 @@ import com.example.ui.components.AppIconGraphic
 import com.example.ui.components.AppIconView
 import com.example.ui.components.FolderExpandedDialog
 import com.example.ui.components.getIconShape
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonFrostedBackdropBrush
+import com.example.ui.theme.horizonGlassButton
+import com.example.ui.theme.horizonGlassSurface
 import kotlinx.coroutines.launch
 
 @Composable
@@ -136,6 +140,7 @@ fun AppDrawerSheet(
 ) {
     BackHandler { onDismiss() }
 
+    val isHorizonUi = LocalHorizonUiEnabled.current
     val coroutineScope = rememberCoroutineScope()
     val visibleApps = remember(apps) { apps.filter { !it.isHidden } }
     val visibleAppsByPkg = remember(visibleApps) { visibleApps.associateBy { it.packageName } }
@@ -260,14 +265,40 @@ fun AppDrawerSheet(
             Modifier
         }
 
+        if (isSideDrawer) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.24f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onDismiss() }
+            )
+        }
+
+        val drawerBackdropBrush = if (isHorizonUi) {
+            horizonFrostedBackdropBrush(MaterialTheme.colorScheme, isSidePane = isSideDrawer)
+        } else {
+            SolidColor(
+                MaterialTheme.colorScheme.background.copy(
+                    alpha = if (isSideDrawer) 0.78f else 0.72f
+                )
+            )
+        }
+
         Surface(
-            color = MaterialTheme.colorScheme.background.copy(alpha = if (isSideDrawer) 0.96f else 1f),
+            color = Color.Transparent,
             shape = sideShape,
-            shadowElevation = if (isSideDrawer) 16.dp else 0.dp,
-            tonalElevation = if (isSideDrawer) 8.dp else 0.dp,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
             modifier = Modifier
                 .align(sheetAlignment)
                 .then(animatedModifier)
+                .background(
+                    brush = drawerBackdropBrush,
+                    shape = sideShape
+                )
                 .then(
                     if (isSideDrawer) {
                         Modifier
@@ -375,8 +406,15 @@ fun AppDrawerSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        .then(
+                            if (isHorizonUi) {
+                                Modifier.horizonGlassSurface(shape = RoundedCornerShape(26.dp))
+                            } else {
+                                Modifier
+                                    .clip(RoundedCornerShape(26.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            }
+                        )
                         .clickable { onSearchClick() }
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                         .testTag("drawer_search_trigger")
@@ -413,8 +451,15 @@ fun AppDrawerSheet(
                     },
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        .then(
+                            if (isHorizonUi) {
+                                Modifier.horizonGlassButton(shape = CircleShape, emphasized = false)
+                            } else {
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            }
+                        )
                         .testTag("drawer_layout_switch_button")
                 ) {
                     val icon = when (drawerLayoutMode) {
@@ -427,16 +472,24 @@ fun AppDrawerSheet(
                     Icon(
                         imageVector = icon,
                         contentDescription = "Change Layout",
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = if (isHorizonUi) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
+
+                Spacer(modifier = Modifier.width(6.dp))
 
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(CircleShape)
+                        .then(
+                            if (isHorizonUi) {
+                                Modifier.horizonGlassButton(shape = CircleShape, emphasized = false)
+                            } else {
+                                Modifier.clip(CircleShape)
+                            }
+                        )
                         .testTag("drawer_close_button")
                 ) {
                     Icon(
@@ -748,17 +801,27 @@ fun AppDrawerSheet(
             }
 
             // App Vault Drawer Button at bottom of App Drawer
-            Card(
+            val vaultShape = RoundedCornerShape(20.dp)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .then(
+                        if (isHorizonUi) {
+                            Modifier.horizonGlassSurface(shape = vaultShape)
+                        } else {
+                            Modifier
+                                .clip(vaultShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f))
+                                .border(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                    shape = vaultShape
+                                )
+                        }
+                    )
                     .clickable { onOpenAppVault() }
-                    .testTag("drawer_app_vault_button"),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
-                ),
-                shape = RoundedCornerShape(20.dp)
+                    .testTag("drawer_app_vault_button")
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,8 +24,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +44,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.NoteItem
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonGlassButton
+import com.example.ui.theme.horizonGlassSurface
+import com.example.ui.theme.horizonTranslucentBorderColor
+import com.example.ui.theme.horizonTranslucentInnerColor
 
 @Composable
 fun NotesWidget(
@@ -53,17 +57,26 @@ fun NotesWidget(
     onDeleteNote: (NoteItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isHorizonUi = LocalHorizonUiEnabled.current
     var newNoteText by remember { mutableStateOf("") }
     var isAdding by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
+    val cardShape = RoundedCornerShape(26.dp)
 
-    Card(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("productivity_notes_widget"),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-        ),
-        shape = RoundedCornerShape(26.dp)
+            .then(
+                if (isHorizonUi) {
+                    Modifier.horizonGlassSurface(shape = cardShape)
+                } else {
+                    Modifier
+                        .clip(cardShape)
+                        .background(scheme.surfaceVariant.copy(alpha = 0.62f))
+                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.30f), cardShape)
+                }
+            )
+            .testTag("productivity_notes_widget")
     ) {
         Column(
             modifier = Modifier
@@ -102,12 +115,16 @@ fun NotesWidget(
 
                 IconButton(
                     onClick = { isAdding = !isAdding },
-                    modifier = Modifier.size(32.dp).testTag("add_note_toggle_button")
+                    modifier = Modifier
+                        .size(34.dp)
+                        .then(if (isHorizonUi) Modifier.horizonGlassButton(CircleShape, emphasized = false) else Modifier)
+                        .testTag("add_note_toggle_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = "Add Note",
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = if (isHorizonUi) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -151,14 +168,27 @@ fun NotesWidget(
                 )
             } else {
                 notes.take(3).forEach { note ->
+                    val rowShape = RoundedCornerShape(12.dp)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
+                            .clip(rowShape)
+                            .background(
+                                if (isHorizonUi) horizonTranslucentInnerColor(scheme)
+                                else scheme.surface.copy(alpha = 0.52f)
+                            )
+                            .then(
+                                if (isHorizonUi) {
+                                    Modifier.border(
+                                        1.dp,
+                                        horizonTranslucentBorderColor(scheme, false).copy(alpha = 0.35f),
+                                        rowShape
+                                    )
+                                } else Modifier
+                            )
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Row(

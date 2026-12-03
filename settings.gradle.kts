@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Aurora Launcher"
+rootProject.name = "Aurora Beta 4"
 
 include(":app")

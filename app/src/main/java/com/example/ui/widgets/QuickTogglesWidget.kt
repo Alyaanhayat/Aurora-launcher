@@ -2,6 +2,7 @@ package com.example.ui.widgets
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,8 +22,6 @@ import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wifi
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,25 +38,37 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonGlassButton
+import com.example.ui.theme.horizonGlassSurface
 
 @Composable
 fun QuickTogglesWidget(
     modifier: Modifier = Modifier
 ) {
+    val isHorizonUi = LocalHorizonUiEnabled.current
     var wifiOn by remember { mutableStateOf(true) }
     var bluetoothOn by remember { mutableStateOf(true) }
     var flashlightOn by remember { mutableStateOf(false) }
     var dndOn by remember { mutableStateOf(false) }
     var batterySaverOn by remember { mutableStateOf(false) }
 
-    Card(
+    val scheme = MaterialTheme.colorScheme
+    val cardShape = RoundedCornerShape(26.dp)
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("productivity_quick_toggles_widget"),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-        ),
-        shape = RoundedCornerShape(26.dp)
+            .then(
+                if (isHorizonUi) {
+                    Modifier.horizonGlassSurface(shape = cardShape)
+                } else {
+                    Modifier
+                        .clip(cardShape)
+                        .background(scheme.surfaceVariant.copy(alpha = 0.62f))
+                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.30f), cardShape)
+                }
+            )
+            .testTag("productivity_quick_toggles_widget")
     ) {
         Column(
             modifier = Modifier
@@ -145,12 +156,18 @@ private fun ToggleIconTile(
     onClick: () -> Unit,
     tag: String
 ) {
+    val isHorizonUi = LocalHorizonUiEnabled.current
     val bgColor by animateColorAsState(
         targetValue = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
         label = "toggle_bg"
     )
     val contentColor by animateColorAsState(
-        targetValue = if (isActive) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = when {
+            isHorizonUi && isActive -> MaterialTheme.colorScheme.onSurface
+            isHorizonUi -> MaterialTheme.colorScheme.onSurfaceVariant
+            isActive -> MaterialTheme.colorScheme.onPrimary
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
         label = "toggle_fg"
     )
 
@@ -166,8 +183,15 @@ private fun ToggleIconTile(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(48.dp)
-                .clip(CircleShape)
-                .background(bgColor)
+                .then(
+                    if (isHorizonUi) {
+                        Modifier.horizonGlassButton(shape = CircleShape, emphasized = isActive)
+                    } else {
+                        Modifier
+                            .clip(CircleShape)
+                            .background(bgColor)
+                    }
+                )
         ) {
             Icon(
                 imageVector = icon,

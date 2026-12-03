@@ -1,6 +1,7 @@
 package com.example.ui.widgets
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +20,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -41,11 +40,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonGlassButton
+import com.example.ui.theme.horizonGlassSurface
+import com.example.ui.theme.horizonTranslucentInnerColor
 
 @Composable
 fun MediaPlayerWidget(
     modifier: Modifier = Modifier
 ) {
+    val isHorizonUi = LocalHorizonUiEnabled.current
     var isPlaying by remember { mutableStateOf(false) }
     var trackProgress by remember { mutableFloatStateOf(0.42f) }
     var currentTrackIndex by remember { mutableStateOf(0) }
@@ -57,15 +61,23 @@ fun MediaPlayerWidget(
         Pair("Resonance", "HOME • Odyssey")
     )
     val currentTrack = tracks[currentTrackIndex]
+    val scheme = MaterialTheme.colorScheme
+    val cardShape = RoundedCornerShape(26.dp)
 
-    Card(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("productivity_media_widget"),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-        ),
-        shape = RoundedCornerShape(26.dp)
+            .then(
+                if (isHorizonUi) {
+                    Modifier.horizonGlassSurface(shape = cardShape)
+                } else {
+                    Modifier
+                        .clip(cardShape)
+                        .background(scheme.surfaceVariant.copy(alpha = 0.62f))
+                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.30f), cardShape)
+                }
+            )
+            .testTag("productivity_media_widget")
     ) {
         Column(
             modifier = Modifier
@@ -137,8 +149,15 @@ fun MediaPlayerWidget(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(42.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
+                            .then(
+                                if (isHorizonUi) {
+                                    Modifier.horizonGlassButton(shape = CircleShape, emphasized = true)
+                                } else {
+                                    Modifier
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary)
+                                }
+                            )
                     ) {
                         IconButton(
                             onClick = { isPlaying = !isPlaying },
@@ -147,7 +166,7 @@ fun MediaPlayerWidget(
                             Icon(
                                 imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                                 contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = MaterialTheme.colorScheme.onPrimary,
+                                tint = if (isHorizonUi) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -177,8 +196,8 @@ fun MediaPlayerWidget(
                     .fillMaxWidth()
                     .height(4.dp)
                     .clip(RoundedCornerShape(2.dp)),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surface
+                color = scheme.primary,
+                trackColor = if (isHorizonUi) horizonTranslucentInnerColor(scheme) else scheme.surface
             )
         }
     }

@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -59,6 +60,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.HomeScreenWidget
 import com.example.model.LauncherPreferences
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonGlassButtonBorder
+import com.example.ui.theme.horizonGlassButtonColors
+import com.example.ui.theme.horizonGlassSurface
+import com.example.ui.theme.horizonModalContainerColor
+import com.example.util.WallpaperHelper
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,21 +84,25 @@ fun HomeScreenMenuSheet(
     onToggleGridEditMode: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val isHorizonUi = LocalHorizonUiEnabled.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showWidgetPicker by remember { mutableStateOf(false) }
-    val wallpaperLabel = when (preferences.wallpaperThemeIndex) {
-        0 -> "Android System"
-        1 -> "Cosmic Sky"
-        2 -> "Velvet Lavender"
-        3 -> "Emerald Mist"
-        else -> "Minimal Pure"
+    val preset = WallpaperHelper.presetForIndex(preferences.wallpaperThemeIndex)
+    val systemLiveLabel = remember(preferences.wallpaperThemeIndex) {
+        if (preferences.wallpaperThemeIndex == 0) {
+            WallpaperHelper.getActiveSystemLiveWallpaperLabel(context)
+        } else null
+    }
+    val wallpaperLabel = when {
+        preferences.wallpaperThemeIndex == 0 && systemLiveLabel != null -> "Live: $systemLiveLabel"
+        else -> preset.title
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 6.dp
+        containerColor = if (isHorizonUi) horizonModalContainerColor(MaterialTheme.colorScheme) else MaterialTheme.colorScheme.surface,
+        tonalElevation = if (isHorizonUi) 0.dp else 6.dp
     ) {
         Column(
             modifier = Modifier
@@ -128,7 +139,7 @@ fun HomeScreenMenuSheet(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Customize layout, pages & productivity widgets",
+                        text = "Customize layout, pages, live wallpapers & widgets",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -181,7 +192,7 @@ fun HomeScreenMenuSheet(
                 MenuActionCard(
                     icon = Icons.Default.Settings,
                     title = "Settings",
-                    subtitle = "Icon pack & themes",
+                    subtitle = "UI appearance, theme & packs",
                     isHighlight = false,
                     onClick = {
                         onDismiss()
@@ -228,7 +239,7 @@ fun HomeScreenMenuSheet(
                     icon = Icons.Default.ColorLens,
                     title = "Wallpaper",
                     subtitle = wallpaperLabel,
-                    isHighlight = preferences.wallpaperThemeIndex == 0,
+                    isHighlight = preferences.wallpaperThemeIndex == 0 || preset.isLive,
                     onClick = {
                         onCycleWallpaper()
                     },
@@ -244,8 +255,15 @@ fun HomeScreenMenuSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                    .then(
+                        if (isHorizonUi) {
+                            Modifier.horizonGlassSurface(shape = RoundedCornerShape(14.dp))
+                        } else {
+                            Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                        }
+                    )
                     .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Row(
@@ -281,29 +299,51 @@ fun HomeScreenMenuSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            OutlinedButton(
-                onClick = {
-                    runCatching {
-                        val intent = Intent.createChooser(
-                            Intent(Intent.ACTION_SET_WALLPAPER),
-                            "Choose Android Wallpaper"
-                        )
-                        context.startActivity(intent)
-                    }
-                    onDismiss()
-                },
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("menu_system_wallpaper_picker_btn")
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = Icons.Default.Wallpaper,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Change Android System Wallpaper")
+                OutlinedButton(
+                    onClick = {
+                        WallpaperHelper.openSystemWallpaperChooser(context)
+                        onDismiss()
+                    },
+                    colors = if (isHorizonUi) horizonGlassButtonColors(emphasized = false) else ButtonDefaults.outlinedButtonColors(),
+                    border = if (isHorizonUi) horizonGlassButtonBorder(emphasized = false) else ButtonDefaults.outlinedButtonBorder(enabled = true),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("menu_system_wallpaper_picker_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Wallpaper,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Wallpaper", fontSize = 12.sp)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        WallpaperHelper.openLiveWallpaperChooser(context)
+                        onDismiss()
+                    },
+                    colors = if (isHorizonUi) horizonGlassButtonColors(emphasized = true) else ButtonDefaults.outlinedButtonColors(),
+                    border = if (isHorizonUi) horizonGlassButtonBorder(emphasized = true) else ButtonDefaults.outlinedButtonBorder(enabled = true),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("menu_live_wallpaper_picker_btn")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Palette,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Live Wallpapers", fontSize = 12.sp)
+                }
             }
 
             // Remove current page option if extra page exists
@@ -397,24 +437,35 @@ private fun MenuActionCard(
     modifier: Modifier = Modifier,
     tag: String
 ) {
+    val isHorizonUi = LocalHorizonUiEnabled.current
+    val shape = RoundedCornerShape(16.dp)
     Card(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .then(
+                if (isHorizonUi) Modifier.horizonGlassSurface(shape = shape, isHighlighted = isHighlight)
+                else Modifier.clip(shape)
+            )
             .clickable(onClick = onClick)
             .testTag(tag),
         colors = CardDefaults.cardColors(
-            containerColor = if (isHighlight)
-                MaterialTheme.colorScheme.primaryContainer
-            else
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+            containerColor = when {
+                isHorizonUi -> Color.Transparent
+                isHighlight -> MaterialTheme.colorScheme.primaryContainer
+                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+            }
         ),
-        shape = RoundedCornerShape(16.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isHorizonUi) 0.dp else 1.dp),
+        shape = shape
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = if (isHighlight) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                tint = when {
+                    isHorizonUi -> if (isHighlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    isHighlight -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> MaterialTheme.colorScheme.primary
+                },
                 modifier = Modifier.size(24.dp)
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -422,12 +473,21 @@ private fun MenuActionCard(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
-                color = if (isHighlight) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                color = when {
+                    isHorizonUi -> MaterialTheme.colorScheme.onSurface
+                    isHighlight -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (isHighlight) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
+                color = when {
+                    isHorizonUi -> MaterialTheme.colorScheme.onSurfaceVariant
+                    isHighlight -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1
             )
         }
     }

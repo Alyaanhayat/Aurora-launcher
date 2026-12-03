@@ -574,6 +574,10 @@ class IconPackManager(private val context: Context) {
                 "music", "spotify" -> { candidateAliases.add("spotify"); candidateAliases.add("music") }
                 "play", "vending" -> { candidateAliases.add("playstore"); candidateAliases.add("googleplay") }
                 "contacts" -> { candidateAliases.add("contacts") }
+                "drive", "docs" -> { candidateAliases.add("drive"); candidateAliases.add("googledrive") }
+                "safety", "safetyhub" -> { candidateAliases.add("safety"); candidateAliases.add("personalsafety") }
+                "stk", "sim", "tmoble", "tmobile", "euicc" -> { candidateAliases.add("sim"); candidateAliases.add("simtoolkit"); candidateAliases.add("stk") }
+                "tools", "toolkit", "mtaas" -> { candidateAliases.add("tools"); candidateAliases.add("toolkit") }
             }
         }
 

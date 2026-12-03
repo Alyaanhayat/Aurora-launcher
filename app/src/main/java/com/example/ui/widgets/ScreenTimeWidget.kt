@@ -2,6 +2,7 @@ package com.example.ui.widgets
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,8 +22,6 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -41,12 +40,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonGlassButtonBorder
+import com.example.ui.theme.horizonGlassButtonColors
+import com.example.ui.theme.horizonGlassSurface
+import com.example.ui.theme.horizonTranslucentBorderColor
+import com.example.ui.theme.horizonTranslucentInnerColor
 import kotlinx.coroutines.delay
 
 @Composable
 fun ScreenTimeWidget(
     modifier: Modifier = Modifier
 ) {
+    val isHorizonUi = LocalHorizonUiEnabled.current
     var focusTimerSeconds by remember { mutableIntStateOf(25 * 60) }
     var isFocusTimerRunning by remember { mutableStateOf(false) }
 
@@ -63,15 +69,23 @@ fun ScreenTimeWidget(
     val minutes = focusTimerSeconds / 60
     val seconds = focusTimerSeconds % 60
     val formattedTime = "%02d:%02d".format(minutes, seconds)
+    val scheme = MaterialTheme.colorScheme
+    val cardShape = RoundedCornerShape(26.dp)
 
-    Card(
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("productivity_screentime_widget"),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-        ),
-        shape = RoundedCornerShape(26.dp)
+            .then(
+                if (isHorizonUi) {
+                    Modifier.horizonGlassSurface(shape = cardShape)
+                } else {
+                    Modifier
+                        .clip(cardShape)
+                        .background(scheme.surfaceVariant.copy(alpha = 0.62f))
+                        .border(1.dp, scheme.outlineVariant.copy(alpha = 0.30f), cardShape)
+                }
+            )
+            .testTag("productivity_screentime_widget")
     ) {
         Column(
             modifier = Modifier
@@ -143,20 +157,33 @@ fun ScreenTimeWidget(
                     .fillMaxWidth()
                     .height(8.dp)
                     .clip(RoundedCornerShape(4.dp)),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surface
+                color = scheme.primary,
+                trackColor = if (isHorizonUi) horizonTranslucentInnerColor(scheme) else scheme.surface
             )
 
             Spacer(modifier = Modifier.height(14.dp))
 
             // Quick Focus Mode Session
+            val timerBoxShape = RoundedCornerShape(16.dp)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.5f))
+                    .clip(timerBoxShape)
+                    .background(
+                        if (isHorizonUi) horizonTranslucentInnerColor(scheme)
+                        else scheme.surface.copy(alpha = 0.52f)
+                    )
+                    .then(
+                        if (isHorizonUi) {
+                            Modifier.border(
+                                1.dp,
+                                horizonTranslucentBorderColor(scheme, false).copy(alpha = 0.35f),
+                                timerBoxShape
+                            )
+                        } else Modifier
+                    )
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -190,9 +217,14 @@ fun ScreenTimeWidget(
                             isFocusTimerRunning = true
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isFocusTimerRunning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    ),
+                    colors = if (isHorizonUi && !isFocusTimerRunning) {
+                        horizonGlassButtonColors(emphasized = true)
+                    } else {
+                        ButtonDefaults.buttonColors(
+                            containerColor = if (isFocusTimerRunning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    border = if (isHorizonUi && !isFocusTimerRunning) horizonGlassButtonBorder(emphasized = true) else null,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.testTag("focus_timer_toggle_button")
                 ) {

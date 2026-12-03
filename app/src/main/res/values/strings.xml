@@ -1,3 +1,4 @@
 <resources>
-    <string name="app_name">Aurora Launcher</string>
+    <string name="app_name">Aurora Beta 4</string>
+    <string name="live_wallpaper_description">Aurora interactive live wallpaper with flowing aurora waves and stardust</string>
 </resources>

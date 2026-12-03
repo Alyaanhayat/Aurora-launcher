@@ -69,6 +69,10 @@ import com.example.model.IconPackStyle
 import com.example.model.IconShape
 import com.example.model.IconSize
 import com.example.model.SystemWidgetProviderEntry
+import com.example.ui.theme.LocalHorizonUiEnabled
+import com.example.ui.theme.horizonGlassButtonBorder
+import com.example.ui.theme.horizonGlassButtonColors
+import com.example.ui.theme.horizonGlassChipColors
 
 private enum class WidgetFilterTab(val label: String) {
     ALL("All"),
@@ -189,7 +193,9 @@ fun ThirdPartyWidgetPickerSheet(
                             onClick = {
                                 onDismiss()
                                 onOpenSettings()
-                            }
+                            },
+                            colors = horizonGlassButtonColors(emphasized = true),
+                            border = horizonGlassButtonBorder(emphasized = true)
                         ) {
                             Text("Open Settings")
                         }
@@ -220,6 +226,7 @@ fun ThirdPartyWidgetPickerSheet(
                     FilterChip(
                         selected = activeFilter == tab,
                         onClick = { activeFilter = tab },
+                        colors = horizonGlassChipColors(),
                         label = { Text(tab.label, fontSize = 12.sp) }
                     )
                 }
@@ -227,8 +234,11 @@ fun ThirdPartyWidgetPickerSheet(
 
             Spacer(modifier = Modifier.height(8.dp))
 
+            val isHorizonUi = LocalHorizonUiEnabled.current
             OutlinedButton(
                 onClick = onOpenSystemPickerFallback,
+                colors = if (isHorizonUi) horizonGlassButtonColors(emphasized = false) else androidx.compose.material3.ButtonDefaults.outlinedButtonColors(),
+                border = if (isHorizonUi) horizonGlassButtonBorder(emphasized = false) else androidx.compose.material3.ButtonDefaults.outlinedButtonBorder(enabled = true),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -429,6 +439,8 @@ private fun WidgetProviderCard(
 
                 Button(
                     onClick = onAdd,
+                    colors = horizonGlassButtonColors(emphasized = true),
+                    border = horizonGlassButtonBorder(emphasized = true),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
@@ -742,6 +754,8 @@ fun EmptyGridCellActionSheet(
                                 onCreateAndPlaceFolderHere(title)
                                 onDismiss()
                             },
+                            colors = horizonGlassButtonColors(emphasized = true),
+                            border = horizonGlassButtonBorder(emphasized = true),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.testTag("cell_create_place_folder_btn")
                         ) {
