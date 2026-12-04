@@ -20,7 +20,7 @@ class ExampleRobolectricTest {
     fun `read string from context`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
-        assertEquals("Aurora Beta 4", appName)
+        assertEquals("Aurora Launcher Prerelease", appName)
     }
 
     @Test

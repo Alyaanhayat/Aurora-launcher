@@ -175,8 +175,8 @@ private enum class SettingsCategory(
         keywords = "purple render failsafe crash assistant gpu software fallback"
     ),
     ABOUT(
-        title = "About Aurora Beta 4",
-        keywords = "about aurora launcher beta 4 version build twilight live wallpaper"
+        title = "About Aurora Launcher Prerelease",
+        keywords = "about aurora launcher prerelease version build twilight live wallpaper"
     )
 }
 
@@ -288,9 +288,9 @@ fun LauncherSettingsDialog(
                     "Settings"
                 },
                 subtitle = if (!isTabletLayout && selectedPhoneCategory != null) {
-                    "Aurora Beta 4"
+                    "Aurora Launcher Prerelease"
                 } else {
-                    "Aurora Beta 4 • ${preferences.uiAppearance.label} • ${preferences.themeMode.label}"
+                    "Aurora Launcher Prerelease • ${preferences.uiAppearance.label} • ${preferences.themeMode.label}"
                 },
                 showBack = !isTabletLayout && selectedPhoneCategory != null,
                 onBack = handleBack,
@@ -680,10 +680,10 @@ private fun SettingsCategoryList(
         ),
         CategoryEntry(
             SettingsCategory.ABOUT,
-            "Aurora Launcher Beta 4 • Twilight",
+            "Aurora Launcher Prerelease • Twilight",
             Icons.Default.Info,
             scheme.secondary,
-            "Beta 4",
+            "Prerelease",
             "settings_menu_about"
         )
     )
@@ -2468,7 +2468,7 @@ private fun AppsAndDefaultPage(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_aurora_icon),
-                    contentDescription = "Aurora Beta 4 Icon",
+                    contentDescription = "Aurora Launcher Prerelease Icon",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .size(64.dp)
@@ -2476,7 +2476,7 @@ private fun AppsAndDefaultPage(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Aurora Beta 4",
+                        text = "Aurora Launcher Prerelease",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
@@ -2484,7 +2484,7 @@ private fun AppsAndDefaultPage(
                         text = if (isDefaultLauncher) {
                             "Currently set as your Android default Home launcher"
                         } else {
-                            "Set Aurora Beta 4 as your system Home app to open on Home gesture"
+                            "Set Aurora Launcher Prerelease as your system Home app to open on Home gesture"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant
@@ -2647,7 +2647,7 @@ private fun AboutPage(onOpenSetup: () -> Unit = {}) {
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_aurora_icon),
-                    contentDescription = "Aurora Launcher Beta 4 Icon",
+                    contentDescription = "Aurora Launcher Prerelease Icon",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .size(96.dp)
@@ -2655,7 +2655,7 @@ private fun AboutPage(onOpenSetup: () -> Unit = {}) {
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = "Aurora Launcher Beta 4",
+                    text = "Aurora Launcher Prerelease",
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                     color = scheme.onSurface,
                     textAlign = TextAlign.Center
@@ -2672,9 +2672,9 @@ private fun AboutPage(onOpenSetup: () -> Unit = {}) {
 
         AndroidSettingsCategoryHeader("Software Information")
         AndroidSettingsGroupCard {
-            AboutDetailRow("App Name", "Aurora Beta 4")
+            AboutDetailRow("App Name", "Aurora Launcher Prerelease")
             AndroidSettingsRowDivider(insetStart = 16.dp)
-            AboutDetailRow("Version", "Beta 4")
+            AboutDetailRow("Version", "Prerelease")
             AndroidSettingsRowDivider(insetStart = 16.dp)
             AboutDetailRow("Theme Engine", "Material 3 Dynamic + Horizon Translucent Glass")
             AndroidSettingsRowDivider(insetStart = 16.dp)

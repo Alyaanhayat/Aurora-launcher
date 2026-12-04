@@ -383,7 +383,7 @@ fun SetupWizardScreen(
             },
             text = {
                 Text(
-                    text = "Setting Aurora Beta 4 as your default home app ensures pressing the Home button or swiping home always brings you back here."
+                    text = "Setting Aurora Launcher Prerelease as your default home app ensures pressing the Home button or swiping home always brings you back here."
                 )
             },
             confirmButton = {
@@ -440,7 +440,7 @@ private fun WelcomeSetupStep() {
         ) {
             Image(
                 painter = painterResource(id = R.drawable.ic_aurora_icon),
-                contentDescription = "Aurora Beta 4",
+                contentDescription = "Aurora Launcher Prerelease",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
@@ -449,7 +449,7 @@ private fun WelcomeSetupStep() {
         Spacer(modifier = Modifier.height(20.dp))
 
         Text(
-            text = "Welcome to Aurora Beta 4",
+            text = "Welcome to Aurora Launcher Prerelease",
             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
             color = scheme.onBackground,
             textAlign = TextAlign.Center
@@ -994,9 +994,9 @@ private fun FinishSetupStep(
         )
         Text(
             text = if (isDefaultLauncher) {
-                "You're all set. Pressing Home will always open Aurora Beta 4."
+                "You're all set. Pressing Home will always open Aurora Launcher Prerelease."
             } else {
-                "Would you like to make Aurora Beta 4 your default home app so pressing Home always returns here?"
+                "Would you like to make Aurora Launcher Prerelease your default home app so pressing Home always returns here?"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant
@@ -1035,9 +1035,9 @@ private fun FinishSetupStep(
                         )
                         Text(
                             text = if (isDefaultLauncher) {
-                                "Aurora Beta 4 is configured as your system launcher."
+                                "Aurora Launcher Prerelease is configured as your system launcher."
                             } else {
-                                "Tap below to choose Aurora Beta 4 in Android's Home App prompt."
+                                "Tap below to choose Aurora Launcher Prerelease in Android's Home App prompt."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant
