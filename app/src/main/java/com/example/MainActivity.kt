@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.AppDrawerSide
 import com.example.model.DeviceMode
-import com.example.model.UiAppearance
 import com.example.ui.components.AppContextMenu
 import com.example.ui.components.AppVaultAuthDialog
 import com.example.ui.components.AppVaultSheet
@@ -233,8 +232,8 @@ class MainActivity : ComponentActivity() {
 
                     val shouldBlurHomeBackground =
                         !uiState.isSetupOpen &&
-                            (uiState.isDrawerOpen ||
-                                (uiState.isSearchOpen && preferences.uiAppearance == UiAppearance.HORIZON_UI)) &&
+                            uiState.isDrawerOpen &&
+                            !uiState.isSearchOpen &&
                             !uiState.isSettingsOpen &&
                             !uiState.isCrashAssistantOpen
 
@@ -254,7 +253,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Base Home Screen (blurred smoothly while App Drawer or Smart Search is open)
+                    // Base Home Screen (blurred smoothly while App Drawer is open)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()

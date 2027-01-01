@@ -174,7 +174,7 @@ fun CrashAssistantScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Aurora Launcher Prerelease • ${crashHistory.size} saved crash log(s)",
+                            text = "Aurora Launcher • ${crashHistory.size} saved crash log(s)",
                             style = MaterialTheme.typography.labelMedium,
                             color = colorScheme.onSurfaceVariant,
                             maxLines = 1,

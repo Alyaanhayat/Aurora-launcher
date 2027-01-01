@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.GridOn
@@ -54,6 +55,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.TabletAndroid
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
@@ -62,6 +64,7 @@ import androidx.compose.material.icons.filled.ViewSidebar
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -78,6 +81,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,6 +100,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.R
 import com.example.model.AppCategory
 import com.example.model.AppIconType
@@ -131,8 +136,11 @@ import com.example.ui.theme.horizonTranslucentButtonColor
 import com.example.ui.theme.horizonTranslucentInnerColor
 import com.example.ui.theme.horizonTranslucentSurfaceColor
 import com.example.ui.theme.isLauncherDarkTheme
+import com.example.util.AppUpdateChecker
 import com.example.util.ImportedIconPackState
+import com.example.util.UpdateCheckResult
 import com.example.util.WallpaperHelper
+import kotlinx.coroutines.launch
 
 private enum class SettingsCategory(
     val title: String,
@@ -175,8 +183,8 @@ private enum class SettingsCategory(
         keywords = "purple render failsafe crash assistant gpu software fallback"
     ),
     ABOUT(
-        title = "About Aurora Launcher Prerelease",
-        keywords = "about aurora launcher prerelease version build twilight live wallpaper"
+        title = "About Aurora Launcher",
+        keywords = "about aurora launcher version build update download twilight live wallpaper pr2"
     )
 }
 
@@ -242,7 +250,11 @@ fun LauncherSettingsDialog(
     val launchFileImport: () -> Unit = { filePickerLauncher.launch(arrayOf("*/*")) }
     val launchFolderImport: () -> Unit = { folderPickerLauncher.launch(null) }
 
-    val activeDetailCategory = if (isTabletLayout) selectedTabletCategory else selectedPhoneCategory
+    val activeDetailCategory = if (isTabletLayout) {
+        selectedTabletCategory
+    } else {
+        selectedPhoneCategory?.takeUnless { it == SettingsCategory.TABLET_FOLDERS }
+    }
 
     val selectCategory: (SettingsCategory) -> Unit = { category ->
         if (isTabletLayout) {
@@ -288,9 +300,9 @@ fun LauncherSettingsDialog(
                     "Settings"
                 },
                 subtitle = if (!isTabletLayout && selectedPhoneCategory != null) {
-                    "Aurora Launcher Prerelease"
+                    "Aurora Launcher"
                 } else {
-                    "Aurora Launcher Prerelease • ${preferences.uiAppearance.label} • ${preferences.themeMode.label}"
+                    "Aurora Launcher • ${preferences.uiAppearance.label} • ${preferences.themeMode.label}"
                 },
                 showBack = !isTabletLayout && selectedPhoneCategory != null,
                 onBack = handleBack,
@@ -613,80 +625,100 @@ private fun SettingsCategoryList(
     } else {
         "Aurora UI • Classic Material 3 surfaces"
     }
-    val allEntries = listOf(
-        CategoryEntry(
-            SettingsCategory.UI_APPEARANCE,
-            appearanceSummary,
-            Icons.Default.AutoAwesome,
-            scheme.primary,
-            if (preferences.uiAppearance == UiAppearance.HORIZON_UI) "Horizon" else "Aurora",
-            "settings_menu_ui_appearance"
-        ),
-        CategoryEntry(
-            SettingsCategory.WALLPAPER_STYLE,
-            wallpaperSummary,
-            Icons.Default.Palette,
-            scheme.primary,
-            if (activeWallpaper.isLive || systemLiveLabel != null) "Live" else null,
-            "settings_menu_customisation"
-        ),
-        CategoryEntry(
-            SettingsCategory.ICONS_DRAWER,
-            iconsSummary,
-            Icons.Default.Apps,
-            scheme.secondary,
-            null,
-            "settings_menu_icons_drawer"
-        ),
-        CategoryEntry(
-            SettingsCategory.TABLET_FOLDERS,
-            folderSummary,
-            Icons.Default.Folder,
-            scheme.tertiary,
-            null,
-            "settings_tablet_folders_btn"
-        ),
-        CategoryEntry(
-            SettingsCategory.HOME_FEATURES,
-            featuresSummary,
-            Icons.Default.Tune,
-            scheme.primary,
-            null,
-            "settings_menu_features"
-        ),
-        CategoryEntry(
-            SettingsCategory.DEVICE_LAYOUT,
-            deviceSummary,
-            Icons.Default.Devices,
-            scheme.secondary,
-            null,
-            "settings_menu_device_mode"
-        ),
-        CategoryEntry(
-            SettingsCategory.APPS_DEFAULT,
-            appsSummary,
-            Icons.Default.Home,
-            scheme.primary,
-            if (isDefaultLauncher) "Active" else null,
-            "settings_menu_general"
-        ),
-        CategoryEntry(
-            SettingsCategory.DIAGNOSTICS,
-            diagnosticsSummary,
-            Icons.Default.BugReport,
-            if (faults.isNotEmpty()) scheme.error else scheme.tertiary,
-            null,
-            "settings_menu_diagnostics"
-        ),
-        CategoryEntry(
-            SettingsCategory.ABOUT,
-            "Aurora Launcher Prerelease • Twilight",
-            Icons.Default.Info,
-            scheme.secondary,
-            "Prerelease",
-            "settings_menu_about"
+    val allEntries = buildList {
+        add(
+            CategoryEntry(
+                SettingsCategory.UI_APPEARANCE,
+                appearanceSummary,
+                Icons.Default.AutoAwesome,
+                scheme.primary,
+                if (preferences.uiAppearance == UiAppearance.HORIZON_UI) "Horizon" else "Aurora",
+                "settings_menu_ui_appearance"
+            )
         )
-    )
+        add(
+            CategoryEntry(
+                SettingsCategory.WALLPAPER_STYLE,
+                wallpaperSummary,
+                Icons.Default.Palette,
+                scheme.primary,
+                if (activeWallpaper.isLive || systemLiveLabel != null) "Live" else null,
+                "settings_menu_customisation"
+            )
+        )
+        add(
+            CategoryEntry(
+                SettingsCategory.ICONS_DRAWER,
+                iconsSummary,
+                Icons.Default.Apps,
+                scheme.secondary,
+                null,
+                "settings_menu_icons_drawer"
+            )
+        )
+        if (isTabletLayout) {
+            add(
+                CategoryEntry(
+                    SettingsCategory.TABLET_FOLDERS,
+                    folderSummary,
+                    Icons.Default.Folder,
+                    scheme.tertiary,
+                    null,
+                    "settings_tablet_folders_btn"
+                )
+            )
+        }
+        add(
+            CategoryEntry(
+                SettingsCategory.HOME_FEATURES,
+                featuresSummary,
+                Icons.Default.Tune,
+                scheme.primary,
+                null,
+                "settings_menu_features"
+            )
+        )
+        add(
+            CategoryEntry(
+                SettingsCategory.DEVICE_LAYOUT,
+                deviceSummary,
+                Icons.Default.Devices,
+                scheme.secondary,
+                null,
+                "settings_menu_device_mode"
+            )
+        )
+        add(
+            CategoryEntry(
+                SettingsCategory.APPS_DEFAULT,
+                appsSummary,
+                Icons.Default.Home,
+                scheme.primary,
+                if (isDefaultLauncher) "Active" else null,
+                "settings_menu_general"
+            )
+        )
+        add(
+            CategoryEntry(
+                SettingsCategory.DIAGNOSTICS,
+                diagnosticsSummary,
+                Icons.Default.BugReport,
+                if (faults.isNotEmpty()) scheme.error else scheme.tertiary,
+                null,
+                "settings_menu_diagnostics"
+            )
+        )
+        add(
+            CategoryEntry(
+                SettingsCategory.ABOUT,
+                "Aurora Launcher • Twilight",
+                Icons.Default.Info,
+                scheme.secondary,
+                "PR2",
+                "settings_menu_about"
+            )
+        )
+    }
 
     if (normalizedQuery.isNotEmpty()) {
         val activeConfigName = auroraConfigs.activeProfile?.name ?: "Personal"
@@ -736,10 +768,27 @@ private fun SettingsCategoryList(
         return
     }
 
+    val entriesByCategory = allEntries.associateBy { it.category }
+    val personalizationEntries = listOfNotNull(
+        entriesByCategory[SettingsCategory.UI_APPEARANCE],
+        entriesByCategory[SettingsCategory.WALLPAPER_STYLE],
+        entriesByCategory[SettingsCategory.ICONS_DRAWER],
+        entriesByCategory[SettingsCategory.TABLET_FOLDERS]
+    )
+    val launcherLayoutEntries = listOfNotNull(
+        entriesByCategory[SettingsCategory.HOME_FEATURES],
+        entriesByCategory[SettingsCategory.DEVICE_LAYOUT]
+    )
+    val appsSystemEntries = listOfNotNull(
+        entriesByCategory[SettingsCategory.APPS_DEFAULT],
+        entriesByCategory[SettingsCategory.DIAGNOSTICS]
+    )
+    val aboutItem = entriesByCategory[SettingsCategory.ABOUT]
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AndroidSettingsCategoryHeader("Personalization")
         AndroidSettingsGroupCard {
-            allEntries.subList(0, 4).forEachIndexed { idx, item ->
+            personalizationEntries.forEachIndexed { idx, item ->
                 if (idx > 0) AndroidSettingsRowDivider()
                 AndroidSettingsNavRow(
                     title = item.category.title,
@@ -756,7 +805,7 @@ private fun SettingsCategoryList(
 
         AndroidSettingsCategoryHeader("Launcher & Layout")
         AndroidSettingsGroupCard {
-            allEntries.subList(4, 6).forEachIndexed { idx, item ->
+            launcherLayoutEntries.forEachIndexed { idx, item ->
                 if (idx > 0) AndroidSettingsRowDivider()
                 AndroidSettingsNavRow(
                     title = item.category.title,
@@ -773,7 +822,7 @@ private fun SettingsCategoryList(
 
         AndroidSettingsCategoryHeader("Apps & System")
         AndroidSettingsGroupCard {
-            allEntries.subList(6, 8).forEachIndexed { idx, item ->
+            appsSystemEntries.forEachIndexed { idx, item ->
                 if (idx > 0) AndroidSettingsRowDivider()
                 AndroidSettingsNavRow(
                     title = item.category.title,
@@ -788,19 +837,20 @@ private fun SettingsCategoryList(
             }
         }
 
-        AndroidSettingsCategoryHeader("About")
-        AndroidSettingsGroupCard {
-            val aboutItem = allEntries[8]
-            AndroidSettingsNavRow(
-                title = aboutItem.category.title,
-                subtitle = aboutItem.subtitle,
-                icon = aboutItem.icon,
-                iconTint = aboutItem.tint,
-                selected = aboutItem.category == selectedCategory,
-                badgeText = aboutItem.badge,
-                onClick = { onSelectCategory(aboutItem.category) },
-                modifier = Modifier.testTag(aboutItem.testTag)
-            )
+        if (aboutItem != null) {
+            AndroidSettingsCategoryHeader("About")
+            AndroidSettingsGroupCard {
+                AndroidSettingsNavRow(
+                    title = aboutItem.category.title,
+                    subtitle = aboutItem.subtitle,
+                    icon = aboutItem.icon,
+                    iconTint = aboutItem.tint,
+                    selected = aboutItem.category == selectedCategory,
+                    badgeText = aboutItem.badge,
+                    onClick = { onSelectCategory(aboutItem.category) },
+                    modifier = Modifier.testTag(aboutItem.testTag)
+                )
+            }
         }
     }
 }
@@ -875,6 +925,7 @@ private fun SettingsDetailContent(
         SettingsCategory.WALLPAPER_STYLE -> WallpaperAndStylePage(
             preferences = preferences,
             previewApps = previewApps,
+            isTabletLayout = isTabletLayout,
             onSelectThemeMode = { mode -> onUpdatePreferences { it.copy(themeMode = mode) } },
             onSelectWallpaper = { index -> onUpdatePreferences { it.copy(wallpaperThemeIndex = index) } },
             onSelectSeed = { seed -> onUpdatePreferences { it.copy(colorPaletteSeed = seed) } },
@@ -1235,6 +1286,7 @@ private fun UiAppearancePage(
 private fun WallpaperAndStylePage(
     preferences: LauncherPreferences,
     previewApps: List<AppItem>,
+    isTabletLayout: Boolean,
     onSelectThemeMode: (ThemeMode) -> Unit,
     onSelectWallpaper: (Int) -> Unit,
     onSelectSeed: (ColorPaletteSeed) -> Unit,
@@ -1644,14 +1696,16 @@ private fun WallpaperAndStylePage(
                     }
                 }
             }
-            AndroidSettingsRowDivider()
-            AndroidSettingsNavRow(
-                title = "Tablet expanded folders",
-                subtitle = "Customise folder icon mask & Material You backdrop",
-                icon = Icons.Default.Folder,
-                onClick = onOpenTabletFolders,
-                modifier = Modifier.testTag("settings_tablet_folders_detail_btn")
-            )
+            if (isTabletLayout) {
+                AndroidSettingsRowDivider()
+                AndroidSettingsNavRow(
+                    title = "Tablet expanded folders",
+                    subtitle = "Customise folder icon mask & Material You backdrop",
+                    icon = Icons.Default.Folder,
+                    onClick = onOpenTabletFolders,
+                    modifier = Modifier.testTag("settings_tablet_folders_detail_btn")
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -2407,34 +2461,36 @@ private fun DeviceModePage(
             }
         }
 
-        AndroidSettingsCategoryHeader("Tablet Folder Size & Styling")
-        AndroidSettingsGroupCard {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-            ) {
-                TabletFolderSize.entries.forEach { sizeOption ->
-                    val selected = preferences.tabletFolderSize == sizeOption
-                    AndroidSettingsActionButton(
-                        text = "${sizeOption.label} (${sizeOption.tileSizeDp}dp)",
-                        emphasized = selected,
-                        onClick = { onSelectTabletFolderSize(sizeOption) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_tablet_folder_size_${sizeOption.name}")
-                    )
+        if (isTabletLayout) {
+            AndroidSettingsCategoryHeader("Tablet Folder Size & Styling")
+            AndroidSettingsGroupCard {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp)
+                ) {
+                    TabletFolderSize.entries.forEach { sizeOption ->
+                        val selected = preferences.tabletFolderSize == sizeOption
+                        AndroidSettingsActionButton(
+                            text = "${sizeOption.label} (${sizeOption.tileSizeDp}dp)",
+                            emphasized = selected,
+                            onClick = { onSelectTabletFolderSize(sizeOption) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_tablet_folder_size_${sizeOption.name}")
+                        )
+                    }
                 }
+                AndroidSettingsRowDivider()
+                AndroidSettingsNavRow(
+                    title = "Customise shape & backdrop",
+                    subtitle = "Configure Material You backdrops and custom icon shapes for expanded tablet folders",
+                    icon = Icons.Default.Folder,
+                    onClick = onOpenTabletFolderCustomisation,
+                    modifier = Modifier.testTag("device_mode_tablet_folder_customise_btn")
+                )
             }
-            AndroidSettingsRowDivider()
-            AndroidSettingsNavRow(
-                title = "Customise shape & backdrop",
-                subtitle = "Configure Material You backdrops and custom icon shapes for expanded tablet folders",
-                icon = Icons.Default.Folder,
-                onClick = onOpenTabletFolderCustomisation,
-                modifier = Modifier.testTag("device_mode_tablet_folder_customise_btn")
-            )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -2468,7 +2524,7 @@ private fun AppsAndDefaultPage(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_aurora_icon),
-                    contentDescription = "Aurora Launcher Prerelease Icon",
+                    contentDescription = "Aurora Launcher Icon",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .size(64.dp)
@@ -2476,7 +2532,7 @@ private fun AppsAndDefaultPage(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Aurora Launcher Prerelease",
+                        text = "Aurora Launcher",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                     )
                     Spacer(modifier = Modifier.height(2.dp))
@@ -2484,7 +2540,7 @@ private fun AppsAndDefaultPage(
                         text = if (isDefaultLauncher) {
                             "Currently set as your Android default Home launcher"
                         } else {
-                            "Set Aurora Launcher Prerelease as your system Home app to open on Home gesture"
+                            "Set Aurora Launcher as your system Home app to open on Home gesture"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant
@@ -2630,6 +2686,27 @@ private fun DiagnosticsPage(
 @Composable
 private fun AboutPage(onOpenSetup: () -> Unit = {}) {
     val scheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val currentVersion = BuildConfig.VERSION_NAME
+
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
+
+    val onCheckForUpdate: () -> Unit = {
+        if (!isCheckingUpdate) {
+            isCheckingUpdate = true
+            updateResult = null
+            coroutineScope.launch {
+                val result = AppUpdateChecker.checkForUpdate(currentVersion)
+                isCheckingUpdate = false
+                updateResult = result
+                if (result is UpdateCheckResult.UpdateAvailable) {
+                    AppUpdateChecker.openDownloadUrl(context, result.downloadUrl)
+                }
+            }
+        }
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -2647,7 +2724,7 @@ private fun AboutPage(onOpenSetup: () -> Unit = {}) {
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_aurora_icon),
-                    contentDescription = "Aurora Launcher Prerelease Icon",
+                    contentDescription = "Aurora Launcher Icon",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .size(96.dp)
@@ -2655,7 +2732,7 @@ private fun AboutPage(onOpenSetup: () -> Unit = {}) {
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
-                    text = "Aurora Launcher Prerelease",
+                    text = "Aurora Launcher",
                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                     color = scheme.onSurface,
                     textAlign = TextAlign.Center
@@ -2670,11 +2747,157 @@ private fun AboutPage(onOpenSetup: () -> Unit = {}) {
             }
         }
 
+        AndroidSettingsCategoryHeader("Update")
+        AndroidSettingsGroupCard {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val result = updateResult
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when (result) {
+                                    is UpdateCheckResult.UpdateAvailable -> scheme.primaryContainer
+                                    is UpdateCheckResult.UpToDate -> scheme.secondaryContainer
+                                    is UpdateCheckResult.Error -> scheme.errorContainer
+                                    null -> scheme.surfaceVariant
+                                }
+                            )
+                    ) {
+                        if (isCheckingUpdate) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.5.dp,
+                                color = scheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = when (result) {
+                                    is UpdateCheckResult.UpdateAvailable -> Icons.Default.Download
+                                    is UpdateCheckResult.UpToDate -> Icons.Default.CheckCircle
+                                    is UpdateCheckResult.Error -> Icons.Default.Info
+                                    null -> Icons.Default.SystemUpdate
+                                },
+                                contentDescription = "Update status",
+                                tint = when (result) {
+                                    is UpdateCheckResult.UpdateAvailable -> scheme.onPrimaryContainer
+                                    is UpdateCheckResult.UpToDate -> scheme.onSecondaryContainer
+                                    is UpdateCheckResult.Error -> scheme.onErrorContainer
+                                    null -> scheme.primary
+                                },
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = when {
+                                isCheckingUpdate -> "Checking for updates..."
+                                result is UpdateCheckResult.UpdateAvailable -> "Update available (v${result.latestVersion})"
+                                result is UpdateCheckResult.UpToDate -> "Launcher up to date"
+                                result is UpdateCheckResult.Error -> "Couldn't check for updates"
+                                else -> "Update"
+                            },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = scheme.onSurface,
+                            modifier = Modifier.testTag("about_update_status_text")
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = when {
+                                isCheckingUpdate -> "Contacting alyaanhayat.github.io/Twilight"
+                                result is UpdateCheckResult.UpdateAvailable ->
+                                    "A newer version is available than v$currentVersion. Opening download link in your browser."
+                                result is UpdateCheckResult.UpToDate ->
+                                    if (result.latestVersion != null) {
+                                        "Current version v$currentVersion matches or is newer than v${result.latestVersion}."
+                                    } else {
+                                        "No newer version was found at alyaanhayat.github.io/Twilight."
+                                    }
+                                result is UpdateCheckResult.Error -> result.message
+                                else -> "Check alyaanhayat.github.io/Twilight for a newer version than v$currentVersion."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                when (val result = updateResult) {
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        AndroidSettingsActionButton(
+                            text = "Download latest (v${result.latestVersion})",
+                            icon = Icons.Default.Download,
+                            emphasized = true,
+                            onClick = { AppUpdateChecker.openDownloadUrl(context, result.downloadUrl) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("about_download_update_btn")
+                        )
+                        AndroidSettingsActionButton(
+                            text = "Check again",
+                            icon = Icons.Default.SystemUpdate,
+                            emphasized = false,
+                            onClick = onCheckForUpdate,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("about_update_btn")
+                        )
+                    }
+                    is UpdateCheckResult.Error -> {
+                        AndroidSettingsActionButton(
+                            text = "Update",
+                            icon = Icons.Default.SystemUpdate,
+                            emphasized = true,
+                            enabled = !isCheckingUpdate,
+                            onClick = onCheckForUpdate,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("about_update_btn")
+                        )
+                        AndroidSettingsActionButton(
+                            text = "Open Twilight website",
+                            icon = Icons.Default.Download,
+                            emphasized = false,
+                            onClick = { AppUpdateChecker.openDownloadUrl(context, AppUpdateChecker.UPDATE_SITE_URL) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("about_open_update_site_btn")
+                        )
+                    }
+                    else -> {
+                        AndroidSettingsActionButton(
+                            text = if (isCheckingUpdate) "Checking..." else "Update",
+                            icon = Icons.Default.SystemUpdate,
+                            emphasized = true,
+                            enabled = !isCheckingUpdate,
+                            onClick = onCheckForUpdate,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("about_update_btn")
+                        )
+                    }
+                }
+            }
+        }
+
         AndroidSettingsCategoryHeader("Software Information")
         AndroidSettingsGroupCard {
-            AboutDetailRow("App Name", "Aurora Launcher Prerelease")
+            AboutDetailRow("App Name", "Aurora Launcher")
             AndroidSettingsRowDivider(insetStart = 16.dp)
-            AboutDetailRow("Version", "Prerelease")
+            AboutDetailRow("Version", "PR2 (v$currentVersion)")
             AndroidSettingsRowDivider(insetStart = 16.dp)
             AboutDetailRow("Theme Engine", "Material 3 Dynamic + Horizon Translucent Glass")
             AndroidSettingsRowDivider(insetStart = 16.dp)

@@ -1,5 +1,5 @@
 {
-  "name": "Aurora Launcher Prerelease",
+  "name": "Aurora Launcher",
   "description": "Fluid Material You & Horizon UI Android launcher with live wallpapers, customizable icon packs, multiple app drawer layouts, productivity shelf, and smart search.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

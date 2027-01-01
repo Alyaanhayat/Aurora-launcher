@@ -383,7 +383,7 @@ fun SetupWizardScreen(
             },
             text = {
                 Text(
-                    text = "Setting Aurora Launcher Prerelease as your default home app ensures pressing the Home button or swiping home always brings you back here."
+                    text = "Setting Aurora Launcher as your default home app ensures pressing the Home button or swiping home always brings you back here."
                 )
             },
             confirmButton = {
@@ -435,12 +435,12 @@ private fun WelcomeSetupStep() {
             modifier = Modifier
                 .size(104.dp)
                 .clip(RoundedCornerShape(28.dp))
-                .background(Color(0xFF000001))
+                .background(Color(0xFFFEFEFE))
                 .border(1.5.dp, scheme.outlineVariant, RoundedCornerShape(28.dp))
         ) {
             Image(
                 painter = painterResource(id = R.drawable.ic_aurora_icon),
-                contentDescription = "Aurora Launcher Prerelease",
+                contentDescription = "Aurora Launcher",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
@@ -449,7 +449,7 @@ private fun WelcomeSetupStep() {
         Spacer(modifier = Modifier.height(20.dp))
 
         Text(
-            text = "Welcome to Aurora Launcher Prerelease",
+            text = "Welcome to Aurora Launcher",
             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
             color = scheme.onBackground,
             textAlign = TextAlign.Center
@@ -994,9 +994,9 @@ private fun FinishSetupStep(
         )
         Text(
             text = if (isDefaultLauncher) {
-                "You're all set. Pressing Home will always open Aurora Launcher Prerelease."
+                "You're all set. Pressing Home will always open Aurora Launcher."
             } else {
-                "Would you like to make Aurora Launcher Prerelease your default home app so pressing Home always returns here?"
+                "Would you like to make Aurora Launcher your default home app so pressing Home always returns here?"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant
@@ -1035,9 +1035,9 @@ private fun FinishSetupStep(
                         )
                         Text(
                             text = if (isDefaultLauncher) {
-                                "Aurora Launcher Prerelease is configured as your system launcher."
+                                "Aurora Launcher is configured as your system launcher."
                             } else {
-                                "Tap below to choose Aurora Launcher Prerelease in Android's Home App prompt."
+                                "Tap below to choose Aurora Launcher in Android's Home App prompt."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = scheme.onSurfaceVariant

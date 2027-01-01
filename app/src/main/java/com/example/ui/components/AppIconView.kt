@@ -559,8 +559,8 @@ fun AppIconGraphic(
                         .then(if (isHorizonUi) Modifier else Modifier.shadow(elevation = 3.dp, shape = shape))
                         .clip(shape)
                         .background(
-                            if (isHorizonUi) Color(0xFF000001).copy(alpha = 0.78f)
-                            else Color(0xFF000001)
+                            if (isHorizonUi) Color(0xFFFEFEFE).copy(alpha = 0.85f)
+                            else Color(0xFFFEFEFE)
                         )
                         .then(
                             if (isHorizonUi) {
@@ -627,8 +627,8 @@ fun AppIconGraphic(
                         .then(if (isHorizonUi) Modifier else Modifier.shadow(elevation = 3.dp, shape = shape))
                         .clip(shape)
                         .background(
-                            if (isHorizonUi) Color(0xFF000001).copy(alpha = 0.78f)
-                            else Color(0xFF000001)
+                            if (isHorizonUi) Color(0xFFFEFEFE).copy(alpha = 0.85f)
+                            else Color(0xFFFEFEFE)
                         )
                         .then(
                             if (isHorizonUi) {

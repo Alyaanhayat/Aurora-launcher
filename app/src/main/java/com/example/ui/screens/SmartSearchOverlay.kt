@@ -60,11 +60,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -83,7 +80,6 @@ import com.example.ui.theme.LocalHorizonUiEnabled
 import com.example.ui.theme.horizonGlassButton
 import com.example.ui.theme.horizonGlassChipColors
 import com.example.ui.theme.horizonGlassSurface
-import com.example.ui.theme.horizonTranslucentBackdropColor
 import com.example.ui.theme.horizonTranslucentBorderColor
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -132,20 +128,10 @@ fun SmartSearchOverlay(
         }
     }
 
-    val isDarkSurface = colorScheme.background.luminance() < 0.5f
-    val backdropBrush: Brush = if (isHorizonUi) {
-        SolidColor(
-            horizonTranslucentBackdropColor(colorScheme)
-                .copy(alpha = if (isDarkSurface) 0.36f else 0.44f)
-        )
-    } else {
-        SolidColor(colorScheme.background)
-    }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(backdropBrush)
+            .background(colorScheme.background)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
